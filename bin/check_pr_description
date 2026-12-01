@@ -31,6 +31,25 @@ PULL_OR_ISSUE = /
 LETTER_LABEL = /\b(?i:PR)[ \t]+(?!(?i:I)\b)[A-Z]\b/
 BARE_NUMBER = /#\d+/
 REFERENCE_PATTERNS = [OWNER_REPO, PULL_OR_ISSUE, LETTER_LABEL, BARE_NUMBER].freeze
+OPENING_LIMIT = 300
+OPENING_COMMENT = /<!--.*?-->/m
+ATX_HEADING = /\A {0,3}\#{1,6}(?!\#)(?:[ \t].*|[ \t]*|[^0-9 \t].*)\z/
+SETEXT_UNDERLINE = /\A {0,3}(?:=+|-+)[ \t]*\z/
+OPENING_FILE = %r{\S*/\S*\.[A-Za-z0-9]}
+OPENING_DIR = %r{(?<![A-Za-z0-9_])(?:\.(?:github|cursor)|(?<![.])(?:app|lib|bin|test|spec|config|script|tools|docs))/}
+OPENING_PATH = Regexp.union(OPENING_FILE, OPENING_DIR)
+OPENING_LEAD = [
+  "PR body must open with 1-2 plain sentences before the first heading:",
+  "what this fixes and why it matters, no code, paths or PR numbers.",
+  "Move the details under ## Why."
+].join(" ")
+OPENING_RULES = [
+  ["backtick", /`/],
+  ["#N", /#\d+/],
+  ["arrow", /->|=>|\u2192|\u2190/],
+  ["SHA", /\b(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{7,40}\b/],
+  ["path", OPENING_PATH]
+].freeze
 LINK_TEXT = /\[([^\[\]]*)\]\([^)]*\)/
 RULE_SEVEN = /\*\*AI vocabulary\.\*\*\s+(.+?)\.\s+Replace with plain words/
 REFERENCE_CHARS = %r{[^A-Za-z0-9#/._ -]}
@@ -53,7 +72,8 @@ end
 def report_body(book, words)
   lines = body_lines
   sections = section_findings(book, lines)
-  report(sections, scan_title(pull_request("title"), words) + scan_lines(lines, words))
+  prose = scan_title(pull_request("title"), words) + scan_lines(lines, words)
+  report(opening_findings, sections, prose)
 end
 
 def body_lines
@@ -71,10 +91,10 @@ def visible_text(body)
   end
 end
 
-def report(sections, unslop)
-  return pass("pass") if sections.empty? && unslop.empty?
+def report(opening, sections, unslop)
+  return pass("pass") if opening.empty? && sections.empty? && unslop.empty?
 
-  (sections + unslop).each { |line| puts line }
+  (opening + sections + unslop).each { |line| puts line }
   puts EDIT_LINE unless sections.empty?
   puts UNSLOP_LINE unless unslop.empty?
   1
@@ -416,6 +436,84 @@ end
 
 def format_hit(item, where)
   "fail: #{item[:rule]} #{item[:token]} at #{where}"
+end
+
+def opening_findings
+  tripped = opening_hits(opening_text)
+  return [] if tripped.empty?
+
+  [OPENING_LEAD, *tripped]
+end
+
+def opening_hits(text)
+  opening_shape(text) + opening_tokens(text)
+end
+
+def opening_shape(text)
+  shape = []
+  shape << "empty" if text.empty?
+  shape << "too long" if text.length > OPENING_LIMIT
+  shape
+end
+
+def opening_tokens(text)
+  OPENING_RULES.filter_map { |name, pattern| name if text.match?(pattern) }
+end
+
+def opening_text
+  normalize_opening(opening_before_heading(opening_without_comments))
+end
+
+def opening_without_comments
+  pull_request("body").gsub(/\r\n?/, "\n").gsub(OPENING_COMMENT, "")
+end
+
+def opening_before_heading(text)
+  lines = text.split("\n", -1)
+  lines[0...first_heading_line(lines)].join("\n")
+end
+
+def first_heading_line(lines)
+  lines.each_with_index do |line, index|
+    found = heading_at(lines, line, index)
+    return found unless found.nil?
+  end
+  lines.size
+end
+
+def heading_at(lines, line, index)
+  return index if atx_heading?(line)
+
+  setext_start(lines, index)
+end
+
+def atx_heading?(line)
+  line.match?(ATX_HEADING)
+end
+
+def setext_start(lines, index)
+  return unless setext_underline?(lines.fetch(index))
+  return if index.zero? || blank_line?(lines.fetch(index - 1))
+
+  start = index - 1
+  start -= 1 while start.positive? && setext_content?(lines.fetch(start - 1))
+  start
+end
+
+def setext_content?(line)
+  !blank_line?(line) && !atx_heading?(line) && !setext_underline?(line)
+end
+
+def setext_underline?(line)
+  line.match?(SETEXT_UNDERLINE)
+end
+
+def blank_line?(line)
+  line.match?(/\A[ \t]*\z/)
+end
+
+def normalize_opening(text)
+  text.gsub(/\p{Cf}/, "").gsub(/\p{Z}/, " ").strip
 end
 
 exit main

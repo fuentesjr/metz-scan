@@ -16,6 +16,7 @@ module MetzScan
     PASS = "pass\n"
     VALID_TITLE = "fix(ci): clean title"
     REQUIRED = ["## Why", "## What changed", "## Scope", "## Blast Radius", "## Verification"].freeze
+    OPENING = "The change fixes the reported miss.\n"
     PROSE = {
       "## Why" => "The change fixes the reported miss.",
       "## What changed" => "- The check reads the copy.",
@@ -27,8 +28,8 @@ module MetzScan
     D6_TOKENS = ["PR #12", "PR#12", "pr 12", "pull request 12"].freeze
     D7_TOKENS = ["issue #12", "ISSUE#12"].freeze
     LINK = "https://github.com/fuentesjr/metz-scan/pull/12"
-    D16_EXACT = ["fail: dash U+2014 at body line 1",
-                 "fail: unlinked reference fuentesjr/example#7 at body line 1",
+    D16_EXACT = ["fail: dash U+2014 at body line 12",
+                 "fail: unlinked reference fuentesjr/example#7 at body line 12",
                  UNSLOP].join("\n").concat("\n").freeze
 
     module_function
@@ -38,11 +39,11 @@ module MetzScan
     end
 
     def token_cases(tokens)
-      tokens.map { |token| body_fail("see #{token} here", "fail: unlinked reference #{token} at body line 1") }
+      tokens.map { |token| body_fail("see #{token} here", "fail: unlinked reference #{token} at body line 12") }
     end
 
     def entity_cases
-      ENTITIES.map { |entity| body_fail("see #{entity} here", "fail: dash #{entity} at body line 1") }
+      ENTITIES.map { |entity| body_fail("see #{entity} here", "fail: dash #{entity} at body line 12") }
     end
 
     def rows
@@ -76,19 +77,19 @@ module MetzScan
     end
 
     def prose_dash
-      body_fail("before #{EM} after", "fail: dash U+2014 at body line 1")
+      body_fail("before #{EM} after", "fail: dash U+2014 at body line 12")
     end
 
     def comment_dash
-      body_fail("<!-- a #{EM} b -->", "fail: dash U+2014 at body line 1")
+      body_fail("<!-- a #{EM} b -->", "fail: dash U+2014 at body line 12")
     end
 
     def fence_dash
-      body_fail("```\na #{EM} b\n```", "fail: dash U+2014 at body line 2")
+      body_fail("```\na #{EM} b\n```", "fail: dash U+2014 at body line 13")
     end
 
     def en_row
-      { id: "D2", cases: [body_fail("word #{EN} word", "fail: dash U+2013 at body line 1")] }
+      { id: "D2", cases: [body_fail("word #{EN} word", "fail: dash U+2013 at body line 12")] }
     end
 
     def entity_row
@@ -96,12 +97,12 @@ module MetzScan
     end
 
     def spaced_row
-      { id: "D4", cases: [body_fail("alpha -- beta", "fail: dash -- at body line 1")] }
+      { id: "D4", cases: [body_fail("alpha -- beta", "fail: dash -- at body line 12")] }
     end
 
     def bare_row
-      hidden = body_fail("see [x](a #12 b) here", "fail: unlinked reference #12 at body line 1")
-      { id: "D5", cases: [body_fail("see #12 here", "fail: unlinked reference #12 at body line 1"), hidden] }
+      hidden = body_fail("see [x](a #12 b) here", "fail: unlinked reference #12 at body line 12")
+      { id: "D5", cases: [body_fail("see #12 here", "fail: unlinked reference #12 at body line 12"), hidden] }
     end
 
     def pull_row
@@ -113,20 +114,20 @@ module MetzScan
     end
 
     def letter_row
-      { id: "D8", cases: [body_fail("see PR A here", "fail: unlinked reference PR A at body line 1")] }
+      { id: "D8", cases: [body_fail("see PR A here", "fail: unlinked reference PR A at body line 12")] }
     end
 
     def repo_row
       token = "fuentesjr/example#7"
-      { id: "D9", cases: [body_fail("see #{token} here", "fail: unlinked reference #{token} at body line 1")] }
+      { id: "D9", cases: [body_fail("see #{token} here", "fail: unlinked reference #{token} at body line 12")] }
     end
 
     def case_row
-      { id: "D10", cases: [body_fail("this is PIVOTAL today", "fail: banned word pivotal at body line 1")] }
+      { id: "D10", cases: [body_fail("this is PIVOTAL today", "fail: banned word pivotal at body line 12")] }
     end
 
     def inflection_row
-      { id: "D11", cases: [body_fail("showcasing the work", "fail: banned word showcase at body line 1")] }
+      { id: "D11", cases: [body_fail("showcasing the work", "fail: banned word showcase at body line 12")] }
     end
   end
 
@@ -155,7 +156,7 @@ module MetzScan
     end
 
     def base_row
-      fail = ROWS.body_fail("pivotal choice", "fail: banned word pivotal at body line 1")
+      fail = ROWS.body_fail("pivotal choice", "fail: banned word pivotal at body line 12")
       { id: "D14", cases: [fail.merge(tree: true)] }
     end
 
@@ -190,7 +191,7 @@ module MetzScan
     def bot_row
       shared = { title: "Bump x from 1 to 2", head: "dependabot/bundler/x-2", body: "a #{ROWS::EM} b" }
       bot = shared.merge(login: "dependabot[bot]", status: 0, exact: "pass: dependabot\n")
-      dash = "fail: dash U+2014 at body line 1"
+      dash = "fail: dash U+2014 at body line 12"
       human = shared.merge(login: "fuentesjr", status: 1, includes: ["fail: bad title", dash, ROWS::EDIT])
       { id: "D19", cases: [bot, human] }
     end
@@ -314,10 +315,10 @@ module MetzScan
     end
 
     def stitch(body)
-      sections = ROWS.sections_body
+      sections = "#{ROWS::OPENING}#{ROWS.sections_body}"
       return sections if body.nil? || body.empty?
 
-      "#{body}\n#{sections}"
+      "#{sections}#{body}\n"
     end
 
     def child_env(event, runner)
@@ -445,9 +446,14 @@ module MetzScan
 
     def failed(*lines) = "#{lines.join("\n")}\n#{EDIT}\n"
 
-    def fail_plant(extra) = { raw: true, status: 1 }.merge(extra)
+    def fail_plant(extra) = opened({ raw: true, status: 1 }.merge(extra))
 
-    def pass_plant(extra) = { raw: true, status: 0 }.merge(extra)
+    def pass_plant(extra) = opened({ raw: true, status: 0 }.merge(extra))
+
+    def opened(plant)
+      plant[:body] = "#{ROWS::OPENING}#{plant[:body]}"
+      plant
+    end
   end
 
   class CheckPrDescriptionTest < Minitest::Test
@@ -470,7 +476,8 @@ module MetzScan
     module_function
 
     def run(body)
-      stdout, stderr, status = CheckPrDescriptionRunner.run(raw: true, body: body)
+      full = "#{ROWS::OPENING}#{body}"
+      stdout, stderr, status = CheckPrDescriptionRunner.run(raw: true, body: full)
       { stdout: stdout, stderr: stderr, status: status.exitstatus, fails: fail_lines(stdout) }
     end
 
@@ -530,8 +537,8 @@ module MetzScan
     end
 
     def test_offenses_outside_the_block_fail_with_real_body_line_numbers_before_and_after_it
-      expected = ["fail: unlinked reference #12 at body line 3", "fail: dash U+2014 at body line 12",
-                  "fail: banned word pivotal at body line 13"]
+      expected = ["fail: unlinked reference #12 at body line 4", "fail: dash U+2014 at body line 13",
+                  "fail: banned word pivotal at body line 14"]
       assert_failures expected, BLOCK.run(around_block)
     end
 
@@ -553,27 +560,27 @@ module MetzScan
     def test_a_mid_line_details_mention_does_not_open_a_block
       body = BLOCK.join("## Why", "Use `<details>` for evidence.", "Later, see #12.",
                         BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #12 at body line 3"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #12 at body line 4"], BLOCK.run(body)
     end
 
     def test_details_open_is_not_a_collapsed_block
       inside = ["Row 1 plant #{EM} red.", "A pivotal result."]
       body = BLOCK.join(BLOCK.sections, "<details open>", *inside, BLOCK::CLOSE)
       count = BLOCK.sections.size
-      expected = ["fail: dash U+2014 at body line #{count + 2}", "fail: banned word pivotal at body line #{count + 3}"]
+      expected = ["fail: dash U+2014 at body line #{count + 3}", "fail: banned word pivotal at body line #{count + 4}"]
       assert_failures expected, BLOCK.run(body)
     end
 
     def test_a_details_line_with_no_closing_tag_is_not_a_block_so_every_line_stays_checked
       body = BLOCK.join(BLOCK.sections(NAMES.first(2)), BLOCK::OPEN, "See #12.", BLOCK.sections(NAMES.drop(2)))
-      assert_failures ["fail: unlinked reference #12 at body line 6"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #12 at body line 7"], BLOCK.run(body)
     end
 
     def test_text_after_the_closing_tag_on_the_same_line_is_checked
       closer = "#{BLOCK::CLOSE} Then see #12."
       block = BLOCK.reshaped_block(BLOCK::OPEN, closer, "Plain words.")
       body = BLOCK.join(BLOCK.section("## Why"), block, "", BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #12 at body line 8"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #12 at body line 9"], BLOCK.run(body)
     end
 
     def test_an_uppercase_closing_tag_ends_the_block_so_later_offenses_are_reported
@@ -593,7 +600,7 @@ module MetzScan
       body = BLOCK.join("## Why", "The change fixes the reported miss.", BLOCK.block("See #12."),
                         "Between the blocks, see #13.", BLOCK.block("See #14."), "",
                         BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #13 at body line 9"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #13 at body line 10"], BLOCK.run(body)
     end
 
     private
@@ -602,7 +609,7 @@ module MetzScan
       block = BLOCK.reshaped_block(BLOCK::OPEN, closer, "See #12.")
       body = BLOCK.join(BLOCK.section("## Why"), block, "", "After the block, see #13.",
                         BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #13 at body line 10"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #13 at body line 11"], BLOCK.run(body)
     end
 
     def around_block
@@ -623,13 +630,13 @@ module MetzScan
     def test_an_opener_inside_an_unclosed_fenced_code_block_does_not_hide_a_later_offense
       body = BLOCK.join(BLOCK.sections, "```", BLOCK::OPEN, "```", "Visible line, see #12.")
       count = BLOCK.sections.size
-      assert_failures ["fail: unlinked reference #12 at body line #{count + 4}"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #12 at body line #{count + 5}"], BLOCK.run(body)
     end
 
     def test_a_complete_details_pair_inside_a_closed_fence_is_not_a_block
       body = BLOCK.join(BLOCK.sections, "```", BLOCK::OPEN, "Inside the pair, a #{EM} dash.", BLOCK::CLOSE, "```")
       count = BLOCK.sections.size
-      assert_failures ["fail: dash U+2014 at body line #{count + 3}"], BLOCK.run(body)
+      assert_failures ["fail: dash U+2014 at body line #{count + 4}"], BLOCK.run(body)
     end
 
     def test_an_opener_alone_in_a_closed_backtick_fence_does_not_swallow_the_real_block_after_it
@@ -648,7 +655,7 @@ module MetzScan
       raw = ["```", "Raw output, see #12 and a #{EM} dash.", "```"]
       body = BLOCK.join(BLOCK.section("## Why"), BLOCK.block(*raw), "", "After the block, see #13.",
                         BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #13 at body line 12"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #13 at body line 13"], BLOCK.run(body)
     end
 
     private
@@ -656,7 +663,7 @@ module MetzScan
     def assert_fenced_opener_is_not_a_block(wrapper)
       body = BLOCK.join(BLOCK.sections, wrapper, "Visible line, see #12.", "",
                         BLOCK.block("Hidden, see #13."))
-      line = BLOCK.sections.size + wrapper.size + 1
+      line = BLOCK.sections.size + wrapper.size + 2
       assert_failures ["fail: unlinked reference #12 at body line #{line}"], BLOCK.run(body)
     end
   end
@@ -719,12 +726,12 @@ module MetzScan
 
     def assert_pair_in_fence_is_checked(open_fence, middle_line, close_fence)
       body = BLOCK.join(BLOCK.sections, open_fence, middle_line, PAIR, close_fence)
-      assert_failures ["fail: dash U+2014 at body line #{BLOCK.sections.size + 4}"], BLOCK.run(body)
+      assert_failures ["fail: dash U+2014 at body line #{BLOCK.sections.size + 5}"], BLOCK.run(body)
     end
 
     def assert_visible_offense_reported(wrapper)
       body = BLOCK.join(BLOCK.sections, wrapper, "Visible line, see #12.", "", BLOCK.block("Hidden, see #13."))
-      line = BLOCK.sections.size + wrapper.size + 1
+      line = BLOCK.sections.size + wrapper.size + 2
       assert_failures ["fail: unlinked reference #12 at body line #{line}"], BLOCK.run(body)
     end
 
@@ -732,7 +739,129 @@ module MetzScan
       block = BLOCK.reshaped_block(BLOCK::OPEN, closer, "See #12.")
       body = BLOCK.join(BLOCK.section("## Why"), block, "", "Visible line, see #13.", "",
                         BLOCK.block("Hidden, see #14."), "", BLOCK.sections(NAMES - ["## Why"]))
-      assert_failures ["fail: unlinked reference #13 at body line 10"], BLOCK.run(body)
+      assert_failures ["fail: unlinked reference #13 at body line 11"], BLOCK.run(body)
+    end
+  end
+
+  class CheckPrDescriptionOpeningTest < Minitest::Test
+    ROWS = CheckPrDescriptionRows
+    LEAD = "PR body must open with 1-2 plain sentences before the first heading: " \
+           "what this fixes and why it matters, no code, paths or PR numbers. " \
+           "Move the details under ## Why."
+    HEADINGS = [
+      ["# Why", "empty"],
+      ["### Why", "empty"],
+      ["###### Why", "empty"],
+      ["   # Why", "empty"],
+      ["##", "empty"],
+      ["## Why ##", "empty"],
+      ["##\tWhy", "empty"],
+      ["Why\n===", "empty"],
+      ["Why\n---", "empty"],
+      ["Why\n-", "empty"],
+      ["Why\n   ===", "empty"],
+      ["##Why", "empty"],
+      ["#Why", "empty"],
+      ["#12", "#N"],
+      [" #12", "#N"],
+      ["    # Why", "pass"],
+      ["Why\n\n---", "pass"]
+    ].freeze
+    INVISIBLE = [
+      ["\u00A0", "empty"],
+      ["\u200B", "empty"],
+      ["\uFEFF", "empty"],
+      ["\u2060", "empty"],
+      ["\u2003", "empty"],
+      ["\u2028", "empty"],
+      ["\u00A0\u200B\u2060", "empty"],
+      ["#{'a' * 300}\u200B", "pass"],
+      ["#{'a' * 300}\u00A0", "pass"],
+      ["#{'a' * 301}\u200B", "too long"],
+      ["a\u00A0b", "pass"]
+    ].freeze
+
+    def test_an_empty_opening_fails
+      assert_rule "", "empty"
+    end
+
+    def test_an_opening_longer_than_300_characters_fails
+      assert_rule("a" * 301, "too long")
+    end
+
+    def test_a_backtick_fails
+      assert_rule("Run the `check` first.", "backtick")
+    end
+
+    def test_a_pr_number_fails
+      stdout, status = run_opening("See #12 for context.")
+      assert_equal 1, status, stdout
+      assert_equal "#{LEAD}\n#N\nfail: unlinked reference #12 at body line 1\n#{ROWS::UNSLOP}\n", stdout
+    end
+
+    def test_an_arrow_fails
+      assert_rule("Move -> forward.", "arrow")
+    end
+
+    def test_a_sha_fails
+      assert_rule("The id abc1234 is not a name.", "SHA")
+    end
+
+    def test_a_path_fails
+      assert_rule("Read foo/bar.rb today.", "path")
+    end
+
+    def test_a_plain_opening_passes
+      assert_passes "The change fixes the reported miss."
+    end
+
+    def test_defaced_passes
+      assert_passes "A defaced word stays plain."
+    end
+
+    def test_and_or_passes
+      assert_passes "Keep the wording and/or."
+    end
+
+    def test_a_marker_comment_followed_by_a_plain_sentence_passes
+      comment = "<!-- cursor\nmarker -> stays hidden -->"
+      assert_passes "#{comment}\nThe change fixes the reported miss."
+    end
+
+    def test_a_markdown_heading_ends_the_opening
+      assert_equal(HEADINGS.map(&:last), HEADINGS.map { |opening, _rule| verdict(opening) })
+    end
+
+    def test_unicode_space_and_zero_width_characters_are_normalized
+      assert_equal(INVISIBLE.map(&:last), INVISIBLE.map { |opening, _rule| verdict(opening) })
+    end
+
+    private
+
+    def verdict(opening)
+      stdout, status = run_opening(opening)
+      return "pass" if status.zero?
+
+      stdout.lines.map(&:chomp)[1]
+    end
+
+    def assert_rule(opening, rule)
+      stdout, status = run_opening(opening)
+      assert_equal 1, status, stdout
+      assert_equal "#{LEAD}\n#{rule}\n", stdout
+    end
+
+    def assert_passes(opening)
+      stdout, status = run_opening(opening)
+      assert_equal 0, status, stdout
+      assert_equal "pass\n", stdout
+    end
+
+    def run_opening(opening)
+      body = "#{opening}\n#{ROWS.sections_body}"
+      stdout, stderr, status = CheckPrDescriptionRunner.run(raw: true, body: body)
+      assert_empty stderr
+      [stdout, status.exitstatus]
     end
   end
 end
