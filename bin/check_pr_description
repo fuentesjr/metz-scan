@@ -33,6 +33,8 @@ BARE_NUMBER = /#\d+/
 REFERENCE_PATTERNS = [OWNER_REPO, PULL_OR_ISSUE, LETTER_LABEL, BARE_NUMBER].freeze
 OPENING_LIMIT = 300
 OPENING_COMMENT = /<!--.*?-->/m
+ATX_HEADING = /\A {0,3}\#{1,6}(?!\#)(?:[ \t].*|[ \t]*|[^0-9 \t].*)\z/
+SETEXT_UNDERLINE = /\A {0,3}(?:=+|-+)[ \t]*\z/
 OPENING_FILE = %r{\S*/\S*\.[A-Za-z0-9]}
 OPENING_DIR = %r{(?<![A-Za-z0-9_])(?:\.(?:github|cursor)|(?<![.])(?:app|lib|bin|test|spec|config|script|tools|docs))/}
 OPENING_PATH = Regexp.union(OPENING_FILE, OPENING_DIR)
@@ -459,11 +461,59 @@ def opening_tokens(text)
 end
 
 def opening_text
-  opening_without_comments.split(/^## /, 2).first.to_s.strip
+  normalize_opening(opening_before_heading(opening_without_comments))
 end
 
 def opening_without_comments
   pull_request("body").gsub(/\r\n?/, "\n").gsub(OPENING_COMMENT, "")
+end
+
+def opening_before_heading(text)
+  lines = text.split("\n", -1)
+  lines[0...first_heading_line(lines)].join("\n")
+end
+
+def first_heading_line(lines)
+  lines.each_with_index do |line, index|
+    found = heading_at(lines, line, index)
+    return found unless found.nil?
+  end
+  lines.size
+end
+
+def heading_at(lines, line, index)
+  return index if atx_heading?(line)
+
+  setext_start(lines, index)
+end
+
+def atx_heading?(line)
+  line.match?(ATX_HEADING)
+end
+
+def setext_start(lines, index)
+  return unless setext_underline?(lines.fetch(index))
+  return if index.zero? || blank_line?(lines.fetch(index - 1))
+
+  start = index - 1
+  start -= 1 while start.positive? && setext_content?(lines.fetch(start - 1))
+  start
+end
+
+def setext_content?(line)
+  !blank_line?(line) && !atx_heading?(line) && !setext_underline?(line)
+end
+
+def setext_underline?(line)
+  line.match?(SETEXT_UNDERLINE)
+end
+
+def blank_line?(line)
+  line.match?(/\A[ \t]*\z/)
+end
+
+def normalize_opening(text)
+  text.gsub(/\p{Cf}/, "").gsub(/\p{Z}/, " ").strip
 end
 
 exit main

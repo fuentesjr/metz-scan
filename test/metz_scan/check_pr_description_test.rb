@@ -748,6 +748,38 @@ module MetzScan
     LEAD = "PR body must open with 1-2 plain sentences before the first heading: " \
            "what this fixes and why it matters, no code, paths or PR numbers. " \
            "Move the details under ## Why."
+    HEADINGS = [
+      ["# Why", "empty"],
+      ["### Why", "empty"],
+      ["###### Why", "empty"],
+      ["   # Why", "empty"],
+      ["##", "empty"],
+      ["## Why ##", "empty"],
+      ["##\tWhy", "empty"],
+      ["Why\n===", "empty"],
+      ["Why\n---", "empty"],
+      ["Why\n-", "empty"],
+      ["Why\n   ===", "empty"],
+      ["##Why", "empty"],
+      ["#Why", "empty"],
+      ["#12", "#N"],
+      [" #12", "#N"],
+      ["    # Why", "pass"],
+      ["Why\n\n---", "pass"]
+    ].freeze
+    INVISIBLE = [
+      ["\u00A0", "empty"],
+      ["\u200B", "empty"],
+      ["\uFEFF", "empty"],
+      ["\u2060", "empty"],
+      ["\u2003", "empty"],
+      ["\u2028", "empty"],
+      ["\u00A0\u200B\u2060", "empty"],
+      ["#{'a' * 300}\u200B", "pass"],
+      ["#{'a' * 300}\u00A0", "pass"],
+      ["#{'a' * 301}\u200B", "too long"],
+      ["a\u00A0b", "pass"]
+    ].freeze
 
     def test_an_empty_opening_fails
       assert_rule "", "empty"
@@ -796,7 +828,22 @@ module MetzScan
       assert_passes "#{comment}\nThe change fixes the reported miss."
     end
 
+    def test_a_markdown_heading_ends_the_opening
+      assert_equal(HEADINGS.map(&:last), HEADINGS.map { |opening, _rule| verdict(opening) })
+    end
+
+    def test_unicode_space_and_zero_width_characters_are_normalized
+      assert_equal(INVISIBLE.map(&:last), INVISIBLE.map { |opening, _rule| verdict(opening) })
+    end
+
     private
+
+    def verdict(opening)
+      stdout, status = run_opening(opening)
+      return "pass" if status.zero?
+
+      stdout.lines.map(&:chomp)[1]
+    end
 
     def assert_rule(opening, rule)
       stdout, status = run_opening(opening)

@@ -5,4 +5,8 @@ alwaysApply: true
 
 The pull request body opens with one or two plain sentences a non-expert can follow, before any heading. Say what the change fixes and why it matters. Do not use jargon, code, paths, SHAs, PR numbers, or symbols.
 
+The opening ends at the first heading. A heading is an ATX line of 1 to 6 hashes with at most 3 spaces of indent, or a setext underline under the text above it. Hashes with no space after them are a heading when the next character is not a digit. A hash followed by a digit is a pull request number.
+
+Unicode spaces count as ordinary spaces. Zero-width characters are dropped. The empty check and the length check use that text.
+
 This paragraph comes before ## Why in opening-a-pr.mdc.
