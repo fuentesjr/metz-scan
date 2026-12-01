@@ -1,0 +1,8 @@
+---
+description: Plain opening for a pull request body
+alwaysApply: true
+---
+
+The pull request body opens with one or two plain sentences a non-expert can follow, before any heading. Say what the change fixes and why it matters. Do not use jargon, code, paths, SHAs, PR numbers, or symbols.
+
+This paragraph comes before ## Why in opening-a-pr.mdc.
