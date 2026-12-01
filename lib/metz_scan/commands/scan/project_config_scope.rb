@@ -19,7 +19,7 @@ module MetzScan
         COP_KEYS = (SCOPE_KEYS + ["Enabled", ENABLED_SOURCE]).freeze
         ALL_COPS_PROJECT_KEYS = (SCOPE_KEYS + %w[RubyInterpreters TargetRubyVersion]).freeze
 
-        # RuboCop evaluates ERB in `.rubocop.yml`, which can raise anything, even a SyntaxError.
+        # Project YAML and inherited configuration failures are reported as RuboCop failures.
         class LoadFailure < RuboCop::Error; end
 
         # Not a RuboCop department: plain rubocop rejects the bare key, so only

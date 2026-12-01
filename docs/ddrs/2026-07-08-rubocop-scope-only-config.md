@@ -18,12 +18,13 @@ RuboCop extension gems that are not in the bundle used to run `metz-scan`.
 ## Decision
 
 Default mode will use a scope-only config loader for target-file discovery and
-post-scan per-cop scope filtering. The loader parses RuboCop YAML with
-`RuboCop::ConfigLoader.load_yaml_configuration`, preserves only Include/Exclude
-scope data needed by `RuboCop::TargetFinder` and Metz cops, and skips plugin
-and require integration.
+post-scan per-cop scope filtering. The loader reads each config once, rejects
+ERB, parses it with `Psych.safe_load`, preserves only Include/Exclude scope data
+needed by `RuboCop::TargetFinder` and Metz cops, and skips plugin and require
+integration.
 
-`--all-cops` continues to use RuboCop's normal complete project-config loading.
+`--all-cops` continues to use RuboCop's normal complete project-config loading
+as an explicit trusted-config mode.
 
 ## Rationale & Justification
 
@@ -45,8 +46,12 @@ weaken the #33/#37 file-scope contract unless every user noticed the warning.
   contribute scope because its files are unavailable; installed inherited
   configs are parsed scope-only.
 - Future RuboCop upgrades must recheck the internal calls used here:
-  `ConfigLoader.load_yaml_configuration`, `ConfigLoader.merge`, and
-  `ConfigLoader.merge_with_default`.
+  `ConfigLoader.merge` and `ConfigLoader.merge_with_default`.
+- Update 2026-12-01: default scans parse target configuration as non-executable
+  YAML and reject every ERB opening tag before parsing. Suppression attribution
+  uses the same boundary and no longer renders ERB independently. YAML aliases
+  and regexp Exclude entries remain supported; this repository's own config
+  uses a YAML anchor for its shared test exclusions.
 - Update 2026-10-02: a missing `inherit_gem` is no longer silent. Default scans
   print one `metz-scan: note:` line to stderr per missing gem, saying its
   file-scope `Exclude` is not applied

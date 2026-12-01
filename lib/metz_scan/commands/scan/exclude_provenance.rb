@@ -3,6 +3,7 @@
 require "rubocop"
 
 require "metz_scan/commands/scan/exclude_entries"
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
@@ -21,7 +22,7 @@ module MetzScan
           end
 
           def load_yaml_configuration(absolute_path)
-            RuboCop::ConfigLoader.load_yaml_configuration(absolute_path).tap do |raw_hash|
+            SafeProjectConfig.load(absolute_path).tap do |raw_hash|
               record_sources(raw_hash, absolute_path)
             end
           end

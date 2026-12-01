@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
-require "erb"
 require "psych"
+
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
     class Scan
       # Finds where a config file writes one Exclude entry (or a cop's
-      # `Enabled` key) and the reason comment documenting it. ERB configs are read as RuboCop renders them;
-      # their rendered line numbers do not match the file, so no line is given.
+      # `Enabled` key) and the reason comment documenting it. It shares the
+      # default scan's non-executable config boundary so attribution cannot
+      # evaluate a config that was replaced after scope loading.
       class ExcludeEntryLocator
         Location = Struct.new(:line, :reason, :reason_status, keyword_init: true)
         UNCHECKED = Location.new(line: nil, reason: nil, reason_status: "unchecked").freeze
@@ -16,11 +18,9 @@ module MetzScan
         TRAILING_COMMENT = /(?:\A|\s)#(.*)\z/
 
         def initialize(config_path)
-          raw = File.read(config_path, encoding: Encoding::UTF_8)
-          rendered = Dir.chdir(File.dirname(config_path)) { ERB.new(raw).result }
-          @erb = rendered != raw
-          @lines = rendered.lines.map(&:chomp)
-          @root = Psych.parse(rendered).root
+          raw = SafeProjectConfig.read(config_path)
+          @lines = raw.lines.map(&:chomp)
+          @root = Psych.parse(raw).root
         end
 
         def locate(key, pattern)
@@ -40,7 +40,7 @@ module MetzScan
         private
 
         def location(node, reason)
-          Location.new(line: (node.start_line + 1 unless @erb), reason: reason,
+          Location.new(line: node.start_line + 1, reason: reason,
                        reason_status: reason ? "present" : "missing")
         end
 
