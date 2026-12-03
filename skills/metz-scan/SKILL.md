@@ -148,8 +148,8 @@ same reason recurs, ask the human whether to add a per-cop `Exclude`.
   Exit status `64` is a usage error (missing path, unknown option, invalid
   format): fix the command. `2` means the scan could not check the code: a
   RuboCop error (a cop raised, an unreadable file, or a `.rubocop.yml` at the
-  root or in a subdirectory that is unreadable, has ERB that fails to
-  evaluate, is not valid YAML, or names a missing `inherit_from` file; with
+  root or in a subdirectory that is unreadable, contains ERB, is not valid
+  YAML, or names a missing `inherit_from` file; with
   `--all-cops`, also any config RuboCop rejects, such as an unknown cop name),
   an internal `metz-scan` error, or no files scanned. It wins over findings and leaves stdout without a report:
   read stderr, fix the cause, rerun. Neither is a finding.
@@ -172,8 +172,11 @@ per-cop `Include` and `Exclude`), `Enabled: false` for `Metz/*` cops, the
 `AllCops: TargetRubyVersion`. A directory scan checks Ruby files plus `.erb`,
 `.haml`, and `.slim` templates in `Metz/ViewsDeepNavigation`'s scope
 (`app/views` by default); they count toward the scorecard's `N/M files clean`.
-`--all-cops` runs the full RuboCop suite under the project config, with
-RuboCop's own file discovery, and needs the project's extension gems.
+Default mode parses `.rubocop.yml` as plain YAML and rejects ERB before
+parsing. `--all-cops` runs the full RuboCop suite under the project config,
+with RuboCop's own file discovery, and needs the project's extension gems; it
+evaluates ERB and loads declared plugins, so use it only on repositories whose
+configuration you trust.
 
 It also runs the default project analyzers `MetzProject/RepeatedBranching`
 and `MetzProject/ServiceSoup`; treat their findings like any cop finding.

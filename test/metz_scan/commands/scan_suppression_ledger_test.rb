@@ -322,15 +322,6 @@ module MetzScan
         "sub/.rubocop.yml" => "Metz/MethodsTooLong:\n  Exclude:\n    - legacy/**/* # frozen legacy port\n",
         "sub/legacy/old.rb" => LONG_CLASS.call("Old")
       }.freeze
-      ERB_FIXTURES = {
-        ".rubocop.yml" => <<~YAML,
-          <% generated = "gen/**/*" %>
-          Metz/MethodsTooLong:
-            Exclude:
-              - <%= generated %> # generated code
-        YAML
-        "gen/api.rb" => LONG_CLASS.call("Api")
-      }.freeze
       ALIAS_FIXTURES = {
         ".rubocop.yml" => <<~YAML,
           Metz/MethodsTooManyParameters:
@@ -364,11 +355,6 @@ module MetzScan
         expected = finding(LONG, "sub/legacy/old.rb", 2, 3)
                    .merge(config_exclude("sub/.rubocop.yml", 3, "legacy/**/*", "frozen legacy port"))
         assert_equal [expected], suppressions(".")
-      end
-
-      def test_erb_configs_read_reasons_from_rendered_text_without_a_line
-        write_project(ERB_FIXTURES)
-        assert_equal [exclude_record("gen/api.rb", nil, "gen/**/*", "generated code")], suppressions(".")
       end
 
       def test_an_entry_reached_through_a_yaml_alias_is_unchecked
@@ -485,14 +471,6 @@ module MetzScan
           # rubocop:enable Metz/MethodsTooLong
         end
       RUBY
-      ERB_TEXT = <<~TEXT
-        Suppressed findings: 1, 0 without a reason
-          gen/api.rb:2:3 Metz/MethodsTooLong: Method `m` has too many lines. [6/5]
-            .rubocop.yml Exclude "gen/**/*", reason: generated code
-
-        Summary
-        -------
-      TEXT
       ALIAS_TEXT = <<~TEXT
         Suppressed findings: 1, 0 without a reason
           shared/util.rb:2:3 Metz/MethodsTooLong: Method `m` has too many lines. [6/5]
@@ -514,11 +492,6 @@ module MetzScan
         write_file("app/live.rb", SuppressionLedgerScan.long_class("Live"))
         assert_equal [], suppressions(".")
         refute_includes scan(".").first, "Suppressed findings"
-      end
-
-      def test_text_omits_a_config_line_that_cannot_be_trusted
-        write_project(EXCLUDE_FIXTURES::ERB_FIXTURES)
-        assert_includes scan(".").first, ERB_TEXT
       end
 
       def test_text_says_reason_not_checked_and_does_not_count_it_as_missing

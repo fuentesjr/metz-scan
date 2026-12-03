@@ -79,9 +79,32 @@ module MetzScan
   class ScanAllCopsAnalyzerConfigSuppressionTest < Minitest::Test
     include AnalyzerConfigSuppressionContract
 
+    # Trusted-config mode renders ERB, so config lines cannot be attributed and reasons are unchecked.
+    def test_erb_config_that_disables_an_analyzer_is_credited_without_a_line
+      write_config("#{SERVICE}:\n  Enabled: <%= false %>\n")
+      assert_suppressed(scan_report, erb_service_records("config_disabled", erb_config_location), [])
+    end
+
+    def test_erb_interpolated_exclude_is_credited_with_the_rendered_pattern
+      write_config(<<~YAML)
+        <% workflow_dir = "app/workflows" %>
+        #{SERVICE}:
+          Exclude:
+            - "<%= workflow_dir %>/**/*"
+      YAML
+      location = erb_config_location("pattern" => "app/workflows/**/*")
+      assert_suppressed(scan_report, erb_service_records("config_exclude", location), [])
+    end
+
     private
 
     def scan_flags = ["--all-cops"]
+
+    def erb_config_location(**) = { "path" => ".rubocop.yml", "line" => nil, ** }
+
+    def erb_service_records(kind, location)
+      service_records(5..7, kind, config: location).map { |entry| entry.merge("reason_status" => "unchecked") }
+    end
   end
 
   class AnalyzerConfigRuboCopCompatibilityTest < Minitest::Test

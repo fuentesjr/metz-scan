@@ -125,7 +125,7 @@ Exit `2` means `scan` could not check the code: a RuboCop error (a cop raised,
 a file could not be read, or an invalid configuration file), an internal error in
 `metz-scan`, or no files scanned. In default mode, an invalid configuration file
 is a project `.rubocop.yml` or a nested `.rubocop.yml` in a subdirectory that
-cannot be read, has ERB that fails to evaluate, is not valid YAML, or names a
+cannot be read, contains ERB, is not valid YAML, or names a
 missing `inherit_from` file; default mode reads only file scope from it, so it
 does not reject an unknown cop name. `--all-cops` also rejects whatever RuboCop
 finds invalid, such as an unknown cop name. Errors take precedence over
@@ -218,9 +218,10 @@ column, and cop name. Each record carries `cop_name`, `path`, `line`, `column`,
 `message`, `suppressed_by` (`inline_disable`, `config_exclude`, or
 `config_disabled`), `reason`, `reason_status` (`present`, `missing`, or
 `unchecked`), `directive` (`{line}`), and `config` (`{path, line, pattern}`;
-`config_disabled` records carry `{path, line}`, the line of the `Enabled` key,
-with `line` `null` when the setting comes from ERB, a YAML alias, or a remote
-`inherit_from:` under `--all-cops`).
+`config_disabled` records carry `{path, line}`, the line of the `Enabled` key;
+both `config_disabled` and `config_exclude` carry `line` `null` (and
+`reason_status` `unchecked`) when the setting comes from a YAML alias, or from
+ERB or a remote `inherit_from:` under `--all-cops`).
 Both `directive` and `config` are always present; exactly one is non-null. Suppressed
 findings never count toward `offense_count`, compliance, or the exit code.
 Text output lists them in a `Suppressed findings: N, M without a reason`
@@ -242,6 +243,11 @@ bundle exec metz-scan scan . --project-analyzers
 bundle exec metz-scan scan . --project-analyzers --format json
 bundle exec metz-scan scan . --project-analyzers --format sarif
 ```
+
+Default mode parses `.rubocop.yml` as plain YAML and rejects ERB before
+parsing. `--all-cops` uses RuboCop's full configuration loader, which evaluates
+ERB and loads code named by `plugins:` and `require:`; use `--all-cops` only
+for repositories whose configuration you trust.
 
 In default mode, a directory scan checks Ruby files plus `.erb`, `.haml`, and
 `.slim` templates matched by `Metz/ViewsDeepNavigation` (`app/views` by default,
@@ -426,9 +432,9 @@ that hid it, and reads the entry's reason from the first of: a trailing
 comment on the entry, a comment block directly above the entry, a trailing
 comment on `Exclude:`, or a comment block directly above `Exclude:`. An inline
 directive's reason is its `-- reason` text. Suppressions without a reason are
-counted in the ledger so they stay visible. Entries in an ERB config are read
-from the rendered YAML and reported without a line number; entries reached
-through a YAML alias are reported as `unchecked`. Regexp entries
+counted in the ledger so they stay visible. Default scans reject ERB config
+without evaluating it; entries reached through a YAML alias are reported as
+`unchecked`. Regexp entries
 (`!ruby/regexp`) are reported with their `/regexp/` text and a reason that is
 not checked. When the same `Exclude` pattern appears in a base config and an
 inheriting config (`inherit_mode: merge`), the base file's entry is credited.

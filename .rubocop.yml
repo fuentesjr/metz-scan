@@ -1,19 +1,3 @@
-<%
-test_excludes = %w[
-  rubocop-metz/test/audit/**/*
-  rubocop-metz/test/cop/**/*
-  rubocop-metz/test/integration/**/*
-  rubocop-metz/test/metz/**/*
-  rubocop-metz/test/rubocop/**/*
-  rubocop-metz/test/cop_helper_test.rb
-  rubocop-metz/test/test_helper.rb
-  test/metz_scan/**/*
-  test/support/**/*
-]
-emit_test_excludes = lambda do |extra: []|
-  (test_excludes + Array(extra)).map { |path| "    - #{path}" }.join("\n")
-end
-%>
 plugins:
   - rubocop-metz
 
@@ -59,34 +43,48 @@ Naming/FileName:
 
 # Test trees exempt the length and size cops and the two Style cops that share
 # this list; no Metz coupling cop, such as Metz/DemeterTrainWreck, is exempt.
-Metrics/MethodLength:
-  Exclude:
-<%= emit_test_excludes.call %>
-
+# Anchoring on Metz/MethodsTooLong (a YAML Sequence) and repeating the explicit
+# list on Metz/ClassesTooLong keeps dogfood suppression attribution checked.
 Metz/MethodsTooLong:
-  Exclude:
-<%= emit_test_excludes.call %>
+  # Test trees are exempt from length rules; Metz coupling cops still run on tests.
+  Exclude: &test_excludes
+    - rubocop-metz/test/audit/**/*
+    - rubocop-metz/test/cop/**/*
+    - rubocop-metz/test/integration/**/*
+    - rubocop-metz/test/metz/**/*
+    - rubocop-metz/test/rubocop/**/*
+    - rubocop-metz/test/cop_helper_test.rb
+    - rubocop-metz/test/test_helper.rb
+    - test/metz_scan/**/*
+    - test/support/**/*
 
 Metz/ClassesTooLong:
+  # Test trees are exempt from length rules; Metz coupling cops still run on tests.
   Exclude:
-<%= emit_test_excludes.call %>
+    - rubocop-metz/test/audit/**/*
+    - rubocop-metz/test/cop/**/*
+    - rubocop-metz/test/integration/**/*
+    - rubocop-metz/test/metz/**/*
+    - rubocop-metz/test/rubocop/**/*
+    - rubocop-metz/test/cop_helper_test.rb
+    - rubocop-metz/test/test_helper.rb
+    - test/metz_scan/**/*
+    - test/support/**/*
+
+Metrics/MethodLength:
+  Exclude: *test_excludes
 
 Metrics/ModuleLength:
-  Exclude:
-<%= emit_test_excludes.call %>
+  Exclude: *test_excludes
 
 Metrics/ClassLength:
-  Exclude:
-<%= emit_test_excludes.call %>
+  Exclude: *test_excludes
 
 Metrics/AbcSize:
-  Exclude:
-<%= emit_test_excludes.call %>
+  Exclude: *test_excludes
 
 Style/FormatStringToken:
-  Exclude:
-<%= emit_test_excludes.call %>
+  Exclude: *test_excludes
 
 Style/OneClassPerFile:
-  Exclude:
-<%= emit_test_excludes.call %>
+  Exclude: *test_excludes

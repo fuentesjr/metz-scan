@@ -18,12 +18,13 @@ RuboCop extension gems that are not in the bundle used to run `metz-scan`.
 ## Decision
 
 Default mode will use a scope-only config loader for target-file discovery and
-post-scan per-cop scope filtering. The loader parses RuboCop YAML with
-`RuboCop::ConfigLoader.load_yaml_configuration`, preserves only Include/Exclude
-scope data needed by `RuboCop::TargetFinder` and Metz cops, and skips plugin
-and require integration.
+post-scan per-cop scope filtering. The loader reads each config once, rejects
+ERB, parses it with `Psych.safe_load`, preserves only Include/Exclude scope data
+needed by `RuboCop::TargetFinder` and Metz cops, and skips plugin and require
+integration.
 
-`--all-cops` continues to use RuboCop's normal complete project-config loading.
+`--all-cops` continues to use RuboCop's normal complete project-config loading
+as an explicit trusted-config mode.
 
 ## Rationale & Justification
 
@@ -45,8 +46,8 @@ weaken the #33/#37 file-scope contract unless every user noticed the warning.
   contribute scope because its files are unavailable; installed inherited
   configs are parsed scope-only.
 - Future RuboCop upgrades must recheck the internal calls used here:
-  `ConfigLoader.load_yaml_configuration`, `ConfigLoader.merge`, and
-  `ConfigLoader.merge_with_default`.
+  `ConfigLoader.merge`, `ConfigLoader.merge_with_default`, and
+  `YAMLDuplicationChecker.check`.
 - Update 2026-10-02: a missing `inherit_gem` is no longer silent. Default scans
   print one `metz-scan: note:` line to stderr per missing gem, saying its
   file-scope `Exclude` is not applied
@@ -83,3 +84,13 @@ weaken the #33/#37 file-scope contract unless every user noticed the warning.
 - Update 2026-11-25: `--auto-fix` was removed from `metz-scan scan`, so
   `RuboCopInvocation` and `ExecutionConfigStore` now serve read-only `scan`
   and `scan --all-cops` runs only.
+- Update 2026-12-03: default scans parse target configuration as plain YAML via
+  `SafeProjectConfig` (`Psych.safe_load` permitting `Regexp` and `Symbol`,
+  preserving RuboCop's duplicate-key warnings, top-level `Hash` check, and
+  `ConfigNotFoundError`) and reject ERB tags up front; `ExcludeEntryLocator`
+  shares the same read boundary. Under `--all-cops`, analyzer suppression falls
+  back to RuboCop's loaded config when a trusted ERB config triggers
+  `ExecutableConfigError`, crediting `line: nil` and `reason_status: "unchecked"`.
+  `ProjectConfigScope` also guards `Bundler.load` on an active `BUNDLE_GEMFILE`.
+  This repo's `.rubocop.yml` drops ERB, using a YAML anchor for non-Metz cops
+  and explicit lists with reason comments for `Metz/*` cops.

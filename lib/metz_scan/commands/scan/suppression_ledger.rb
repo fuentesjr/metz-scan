@@ -7,6 +7,7 @@ require "metz_scan/commands/scan/config_disables"
 require "metz_scan/commands/scan/config_exclusions"
 require "metz_scan/commands/scan/inline_directive_locator"
 require "metz_scan/commands/scan/project_config_scope"
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
@@ -32,6 +33,8 @@ module MetzScan
 
         def self.apply(report, store: nil, rubocop_store: nil)
           new(report, config_sources(store, rubocop_store)).apply
+        rescue SafeProjectConfig::ExecutableConfigError
+          raise
         rescue RuboCop::Error, Psych::Exception
           # Invalid project config leaves no project config to honor, matching
           # the forced-default target-discovery fallback.
