@@ -374,3 +374,6 @@ add Release prep v0.8.0: bumped both gems to 0.8.0 for #138 (--baseline, cop tar
 
 ## 2026-11-26T00:40Z log
 v0.8.0 published: tag v0.8.0 at 88af0a8 (PR #139 merge, green main run 45729069941); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.8.0 PASS; owner pushed both gems to rubygems.org in the same order (0.8.0 confirmed via rubygems.org API).
+
+## 2026-12-03T19:10Z log
+Reworked PR #145 (plain-YAML default config loading): SafeProjectConfig parses .rubocop.yml with Psych.safe_load (Regexp and Symbol permitted, RuboCop duplicate-key warnings, top-level Hash ValidationError, ConfigNotFoundError) and rejects ERB up front (with a gem-specific error for inherit_gem); ExcludeEntryLocator shares the boundary; --all-cops analyzer suppressions fall back to RuboCop's loaded config for ERB configs; ProjectConfigScope/InheritedConfigPaths guards Bundler.load on BUNDLE_GEMFILE; .rubocop.yml drops ERB while keeping Metz/* excludes checked. Spec tests and independent review by Claude Opus 5.5 (Medium).

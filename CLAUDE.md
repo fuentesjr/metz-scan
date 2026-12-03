@@ -131,9 +131,9 @@ no separate push run; their PR run covers them.
   `test/support/missing_rubydex.rb` pattern so tests cover both paths.
 - New read-only maintenance commands go into the `bin/check_read_only_commands`
   guard list (and its docs), not one-off wrappers.
-- `.rubocop.yml` is non-executable YAML with an anchor for shared test excludes,
-  and excludes all `test/fixtures/*` app trees. To scan a fixture app manually,
-  copy it outside the repo first (mktemp pattern in RELEASE_CHECKLIST.md and CI).
+- `.rubocop.yml` is plain YAML (no ERB) and excludes all `test/fixtures/*` app
+  trees. To scan a fixture app manually, copy it outside the repo first (mktemp
+  pattern in RELEASE_CHECKLIST.md and CI).
 - `scan` exit 1 means findings were reported. `scan` exits 2 when it could
   not check the code: a RuboCop error, an internal error, or no files
   scanned. 64 is a usage error in any subcommand.

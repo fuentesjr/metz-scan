@@ -46,12 +46,8 @@ weaken the #33/#37 file-scope contract unless every user noticed the warning.
   contribute scope because its files are unavailable; installed inherited
   configs are parsed scope-only.
 - Future RuboCop upgrades must recheck the internal calls used here:
-  `ConfigLoader.merge` and `ConfigLoader.merge_with_default`.
-- Update 2026-12-01: default scans parse target configuration as non-executable
-  YAML and reject every ERB opening tag before parsing. Suppression attribution
-  uses the same boundary and no longer renders ERB independently. YAML aliases
-  and regexp Exclude entries remain supported; this repository's own config
-  uses a YAML anchor for its shared test exclusions.
+  `ConfigLoader.merge`, `ConfigLoader.merge_with_default`, and
+  `YAMLDuplicationChecker.check`.
 - Update 2026-10-02: a missing `inherit_gem` is no longer silent. Default scans
   print one `metz-scan: note:` line to stderr per missing gem, saying its
   file-scope `Exclude` is not applied
@@ -88,3 +84,13 @@ weaken the #33/#37 file-scope contract unless every user noticed the warning.
 - Update 2026-11-25: `--auto-fix` was removed from `metz-scan scan`, so
   `RuboCopInvocation` and `ExecutionConfigStore` now serve read-only `scan`
   and `scan --all-cops` runs only.
+- Update 2026-12-03: default scans parse target configuration as plain YAML via
+  `SafeProjectConfig` (`Psych.safe_load` permitting `Regexp` and `Symbol`,
+  preserving RuboCop's duplicate-key warnings, top-level `Hash` check, and
+  `ConfigNotFoundError`) and reject ERB tags up front; `ExcludeEntryLocator`
+  shares the same read boundary. Under `--all-cops`, analyzer suppression falls
+  back to RuboCop's loaded config when a trusted ERB config triggers
+  `ExecutableConfigError`, crediting `line: nil` and `reason_status: "unchecked"`.
+  `ProjectConfigScope` also guards `Bundler.load` on an active `BUNDLE_GEMFILE`.
+  This repo's `.rubocop.yml` drops ERB, using a YAML anchor for non-Metz cops
+  and explicit lists with reason comments for `Metz/*` cops.

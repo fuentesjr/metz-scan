@@ -3,6 +3,7 @@
 require "rubocop"
 
 require "metz_scan/commands/scan/exclude_entry_locator"
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
@@ -63,7 +64,16 @@ module MetzScan
         end
 
         def remote_config(config_obj, pattern)
-          { "path" => Runner.display_path(config_obj.loaded_path), "line" => nil, "pattern" => display(pattern) }
+          { "path" => Runner.display_path(config_obj.loaded_path), "line" => nil,
+            "pattern" => display_pattern(config_obj, pattern) }
+        end
+
+        def display_pattern(config_obj, pattern)
+          return pattern.inspect if pattern.is_a?(Regexp)
+
+          prefix = "#{config_obj.base_dir_for_path_parameters}#{File::SEPARATOR}"
+          stripped = pattern.delete_prefix(prefix)
+          stripped == pattern ? Runner.display_path(pattern) : stripped
         end
 
         def rubocop_exclude(offense, absolute)
@@ -88,6 +98,10 @@ module MetzScan
 
         def applied_exclude(offense, file)
           store.applied_exclude(RuboCop::Cop::Badge.parse(offense.fetch("cop_name")), file)
+        rescue SafeProjectConfig::ExecutableConfigError
+          raise unless rubocop_store
+
+          nil
         end
 
         def cop_class(offense)

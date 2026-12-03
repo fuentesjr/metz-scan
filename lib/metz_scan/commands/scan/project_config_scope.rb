@@ -3,8 +3,10 @@
 require "rubocop"
 
 require "metz_scan/commands/scan/exclude_provenance"
+require "metz_scan/commands/scan/inherited_config_paths"
 require "metz_scan/commands/scan/inherited_include_rewriter"
 require "metz_scan/commands/scan/path_scoped_include_note"
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
@@ -171,12 +173,18 @@ module MetzScan
           # Everything raised while loading a project config is a configuration failure.
           def load_config(path)
             @loader.load(path)
+          rescue SafeProjectConfig::ExecutableConfigError
+            raise
           rescue StandardError, ScriptError => e
             raise LoadFailure, e.message
           end
         end
 
         class ConfigLoader
+          def initialize(path_resolver: nil)
+            @path_resolver = path_resolver
+          end
+
           def provenance = @provenance ||= ExcludeProvenance.new
 
           def default_for(dir)
@@ -210,11 +218,20 @@ module MetzScan
           end
 
           def inherited_scope_hash(raw_hash, path, seen)
-            inherited_paths(raw_hash, path).each_with_object({}) do |inherited_path, merged|
-              child = InheritedIncludeRewriter.rewrite(scope_hash(inherited_path, seen), inherited_path, path)
+            inherited_entries(raw_hash, path).each_with_object({}) do |(inherited_path, gem_name), merged|
+              child = load_inherited_scope(inherited_path, path, seen, gem_name)
               mode = raw_hash["inherit_mode"] || child["inherit_mode"] || merged["inherit_mode"]
               merged.replace(merge(merged, child, mode))
             end
+          end
+
+          def load_inherited_scope(inherited_path, path, seen, gem_name)
+            InheritedIncludeRewriter.rewrite(scope_hash(inherited_path, seen), inherited_path, path)
+          rescue SafeProjectConfig::ExecutableConfigError
+            raise unless gem_name
+
+            raise SafeProjectConfig::ExecutableConfigError,
+                  SafeProjectConfig.gem_erb_error_message(inherited_path, gem_name)
           end
 
           # RuboCop's resolve_inheritance merges every inherited file with the
@@ -226,50 +243,14 @@ module MetzScan
 
           def resolver = @resolver ||= RuboCop::ConfigLoaderResolver.new
 
-          def inherited_paths(raw_hash, path)
-            gem_inherited_paths(raw_hash["inherit_gem"], path) + local_inherited_paths(raw_hash["inherit_from"], path)
+          def inherited_entries(raw_hash, path)
+            path_resolver.resolve(raw_hash, path)
           end
 
-          def local_inherited_paths(inherit_from, path)
-            Array(inherit_from).compact.flat_map do |entry|
-              next [] if remote_config?(entry)
-
-              inherited_path = absolute_path?(entry) ? entry : File.expand_path(entry, File.dirname(path))
-              glob_path?(inherited_path) ? Dir.glob(inherited_path) : [inherited_path]
-            end
-          end
-
-          def gem_inherited_paths(inherit_gem, path)
-            return [] unless inherit_gem.is_a?(Hash)
-
-            inherit_gem.flat_map { |gem_name, config_paths| paths_for_gem(gem_name, config_paths, path) }
-          end
-
-          def paths_for_gem(gem_name, config_paths, path)
-            gem_dir = gem_dir_for(gem_name, path)
-            return [] unless gem_dir
-
-            Array(config_paths).map { |config_path| File.join(gem_dir, config_path) }
-          end
-
-          def gem_dir_for(gem_name, path)
-            bundled_spec = bundled_specs[gem_name].first if defined?(Bundler)
-            return bundled_spec.full_gem_path if bundled_spec
-
-            Gem::Specification.find_by_name(gem_name).gem_dir
-          rescue Gem::LoadError
-            record_unresolved_gem(gem_name, path)
-          end
-
-          def record_unresolved_gem(gem_name, path)
-            ProjectConfigScope.unresolved_inherit_gems << [path, gem_name]
-            nil
-          end
-
-          def bundled_specs
-            Bundler.load.specs
-          rescue StandardError
-            {}
+          def path_resolver
+            @path_resolver ||= InheritedConfigPaths.new(
+              on_unresolved_gem: ->(path, gem_name) { ProjectConfigScope.unresolved_inherit_gems << [path, gem_name] }
+            )
           end
 
           def local_scope_hash(raw_hash)
@@ -299,10 +280,6 @@ module MetzScan
 
             value
           end
-
-          def remote_config?(path) = path.to_s.start_with?("http://", "https://")
-          def absolute_path?(path) = Pathname.new(path.to_s).absolute?
-          def glob_path?(path) = path.match?(/[*?{}\[\]]/)
         end
       end
     end

@@ -218,9 +218,10 @@ column, and cop name. Each record carries `cop_name`, `path`, `line`, `column`,
 `message`, `suppressed_by` (`inline_disable`, `config_exclude`, or
 `config_disabled`), `reason`, `reason_status` (`present`, `missing`, or
 `unchecked`), `directive` (`{line}`), and `config` (`{path, line, pattern}`;
-`config_disabled` records carry `{path, line}`, the line of the `Enabled` key,
-with `line` `null` when the setting comes from a YAML alias or a remote
-`inherit_from:` under `--all-cops`).
+`config_disabled` records carry `{path, line}`, the line of the `Enabled` key;
+both `config_disabled` and `config_exclude` carry `line` `null` (and
+`reason_status` `unchecked`) when the setting comes from a YAML alias, or from
+ERB or a remote `inherit_from:` under `--all-cops`).
 Both `directive` and `config` are always present; exactly one is non-null. Suppressed
 findings never count toward `offense_count`, compliance, or the exit code.
 Text output lists them in a `Suppressed findings: N, M without a reason`
@@ -243,10 +244,10 @@ bundle exec metz-scan scan . --project-analyzers --format json
 bundle exec metz-scan scan . --project-analyzers --format sarif
 ```
 
-`--all-cops` is a trusted-config mode: RuboCop evaluates project-config ERB
-and loads code named by `plugins:` and `require:`. Use it only for repositories
-whose configuration you trust. The default scan never executes project
-configuration and rejects ERB before parsing the YAML.
+Default mode parses `.rubocop.yml` as plain YAML and rejects ERB before
+parsing. `--all-cops` uses RuboCop's full configuration loader, which evaluates
+ERB and loads code named by `plugins:` and `require:`; use `--all-cops` only
+for repositories whose configuration you trust.
 
 In default mode, a directory scan checks Ruby files plus `.erb`, `.haml`, and
 `.slim` templates matched by `Metz/ViewsDeepNavigation` (`app/views` by default,

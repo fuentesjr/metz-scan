@@ -172,11 +172,11 @@ per-cop `Include` and `Exclude`), `Enabled: false` for `Metz/*` cops, the
 `AllCops: TargetRubyVersion`. A directory scan checks Ruby files plus `.erb`,
 `.haml`, and `.slim` templates in `Metz/ViewsDeepNavigation`'s scope
 (`app/views` by default); they count toward the scorecard's `N/M files clean`.
-The default scan rejects config ERB before parsing and never executes project
-configuration. `--all-cops` runs the full RuboCop suite under the project
-config, with RuboCop's own file discovery, and needs the project's extension
-gems; it evaluates ERB and loads declared code, so use it only on trusted
-repositories.
+Default mode parses `.rubocop.yml` as plain YAML and rejects ERB before
+parsing. `--all-cops` runs the full RuboCop suite under the project config,
+with RuboCop's own file discovery, and needs the project's extension gems; it
+evaluates ERB and loads declared plugins, so use it only on repositories whose
+configuration you trust.
 
 It also runs the default project analyzers `MetzProject/RepeatedBranching`
 and `MetzProject/ServiceSoup`; treat their findings like any cop finding.

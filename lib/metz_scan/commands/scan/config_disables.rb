@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "metz_scan/commands/scan/exclude_entry_locator"
+require "metz_scan/commands/scan/safe_project_config"
 
 module MetzScan
   module Commands
@@ -72,6 +73,10 @@ module MetzScan
 
         def disabling_config(path, offense)
           store.disabling_config(offense.fetch("cop_name"), File.expand_path(path))
+        rescue SafeProjectConfig::ExecutableConfigError
+          raise unless rubocop_store
+
+          nil
         end
 
         def locator(config_path)

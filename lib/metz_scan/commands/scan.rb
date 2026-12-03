@@ -69,7 +69,7 @@ module MetzScan
       end
 
       def configure_cop_selection_parser(opts, flags)
-        opts.on("--all-cops", "Trust project config and run the full RuboCop suite") do
+        opts.on("--all-cops", "Run the full RuboCop suite instead of Metz/* cops by default") do
           flags[:all_cops] = true
         end
       end

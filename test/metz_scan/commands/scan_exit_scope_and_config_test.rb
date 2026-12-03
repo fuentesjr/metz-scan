@@ -131,6 +131,116 @@ module MetzScan
       end
     end
 
+    # A rejected project configuration is a RuboCop configuration failure, not a metz-scan crash.
+    module ScanConfigFailureAssertions
+      private
+
+      def assert_configuration_failure(result, *causes)
+        assert_fails_closed(result, *causes)
+        assert_includes result.stderr, "RuboCop failed", failure_context(result)
+        refute_includes result.stderr, "internal error", failure_context(result)
+        refute_includes result.stderr, "undefined method", failure_context(result)
+        refute_match(/\.rb:\d+:in /, result.stderr, "expected no Ruby backtrace on stderr\n#{failure_context(result)}")
+      end
+    end
+
+    # Default scans load project configuration as plain YAML data with RuboCop's
+    # own semantics: symbols allowed, duplicate keys warned, malformed or missing
+    # configuration rejected as a configuration failure. Runs in a real subprocess
+    # so warnings RuboCop writes straight to $stderr are observed.
+    class ScanExitDefaultConfigLoadingTest < Minitest::Test
+      include ScanSubprocessSupport
+      include ScanExitFixtures
+      include ScanConfigFailureAssertions
+
+      SYMBOL_VALUE_CONFIG = "Style/StringLiterals:\n  EnforcedStyle: :double_quotes\n"
+      NON_HASH_ROOT_CONFIG = "- foo\n"
+      DUPLICATE_KEY_CONFIG = "AllCops:\n  SuggestExtensions: false\nAllCops:\n  SuggestExtensions: false\n"
+      MISSING_INHERIT_CONFIG = "inherit_from: missing_base.yml\n"
+
+      def test_default_scan_accepts_a_yaml_symbol_value_in_project_config
+        with_project(".rubocop.yml" => SYMBOL_VALUE_CONFIG, "a.rb" => CLEAN_RUBY) do |dir|
+          result = scan_subprocess(dir, ".")
+
+          assert_equal 0, result.exitstatus, failure_context(result)
+        end
+      end
+
+      def test_default_scan_rejects_a_config_whose_root_is_not_a_hash
+        with_project(".rubocop.yml" => NON_HASH_ROOT_CONFIG, "a.rb" => CLEAN_RUBY) do |dir|
+          assert_configuration_failure(scan_subprocess(dir, "."), "Malformed configuration")
+        end
+      end
+
+      def test_default_scan_warns_about_duplicate_config_keys_and_still_completes
+        with_project(".rubocop.yml" => DUPLICATE_KEY_CONFIG, "a.rb" => CLEAN_RUBY) do |dir|
+          result = scan_subprocess(dir, ".")
+
+          assert_equal 0, result.exitstatus, failure_context(result)
+          assert_includes result.stderr, ".rubocop.yml:1: `AllCops` is concealed by line 3", failure_context(result)
+        end
+      end
+
+      def test_default_scan_rejects_a_config_that_inherits_from_a_missing_file
+        with_project(".rubocop.yml" => MISSING_INHERIT_CONFIG, "a.rb" => CLEAN_RUBY) do |dir|
+          result = scan_subprocess(dir, ".")
+
+          assert_configuration_failure(result, "Configuration file not found")
+          assert_includes result.stderr, "missing_base.yml", failure_context(result)
+        end
+      end
+
+      def test_config_loader_skips_bundler_load_when_bundle_gemfile_is_unset
+        with_project(".rubocop.yml" => "inherit_gem:\n  missing-test-gem: config.yml\n") do |dir|
+          loaded = false
+          with_unset_bundle_gemfile do
+            stub_bundler_load(-> { loaded = true }) do
+              Scan::ProjectConfigScope::ConfigLoader.new.load(File.join(dir, ".rubocop.yml"))
+            end
+          end
+
+          refute loaded, "expected Bundler.load not to run when BUNDLE_GEMFILE is unset"
+        end
+      end
+
+      def test_inherited_gem_config_with_erb_names_the_gem_without_asking_user_to_edit_it
+        with_project(".rubocop.yml" => "inherit_gem:\n  sample-style: config.yml\n",
+                     "gem/config.yml" => "<%= 1 + 1 %>\n") do |dir|
+          loader = stub_gem_dir_loader(File.join(dir, "gem"))
+          error = assert_raises(Scan::SafeProjectConfig::ExecutableConfigError) do
+            loader.load(File.join(dir, ".rubocop.yml"))
+          end
+
+          assert_includes error.message, "inherited from gem `sample-style`"
+          assert_includes error.message, "--all-cops"
+          refute_includes error.message, "Replace ERB with plain YAML"
+        end
+      end
+
+      private
+
+      def with_unset_bundle_gemfile
+        previous = ENV.fetch("BUNDLE_GEMFILE", nil)
+        ENV.delete("BUNDLE_GEMFILE")
+        yield
+      ensure
+        previous ? ENV["BUNDLE_GEMFILE"] = previous : ENV.delete("BUNDLE_GEMFILE")
+      end
+
+      def stub_bundler_load(callback)
+        original = Bundler.method(:load)
+        Bundler.define_singleton_method(:load) { callback.call }
+        yield
+      ensure
+        Bundler.define_singleton_method(:load, original) if original
+      end
+
+      def stub_gem_dir_loader(gem_dir)
+        resolver = Scan::InheritedConfigPaths.new(on_unresolved_gem: ->(*) {}, gem_dir_for: ->(*) { gem_dir })
+        Scan::ProjectConfigScope::ConfigLoader.new(path_resolver: resolver)
+      end
+    end
+
     # Default scans parse project configuration as data and reject every ERB tag
     # before YAML parsing. `--all-cops` is the explicit trusted-config mode and
     # retains RuboCop's complete configuration behavior.
@@ -138,17 +248,12 @@ module MetzScan
       include ScanSubprocessSupport
       include ScanInProcessSupport
       include ScanExitFixtures
+      include ScanConfigFailureAssertions
 
       ERB_SYNTAX_ERROR_CONFIG = "<% if %>\nAllCops:\n  SuggestExtensions: false\n"
       ERB_RUNTIME_ERROR_CONFIG = "AllCops:\n  TargetRubyVersion: <%= no_such_helper %>\n"
       VALID_CONFIG = "AllCops:\n  SuggestExtensions: false\n"
       SENTINEL = "erb-config-executed"
-      EXECUTABLE_ERB_CONFIG = <<~RUBY
-        <% File.write("#{SENTINEL}", "executed") %>
-        Metz/MethodsTooLong:
-          Exclude:
-            - app/**/*
-      RUBY
 
       CASES = {
         "a_root_config_with_an_erb_syntax_error" =>
@@ -165,9 +270,7 @@ module MetzScan
 
       CASES.each do |name, (files, cause)|
         define_method("test_default_scan_exits_2_as_a_configuration_failure_for_#{name}") do
-          with_project(files) do |dir|
-            assert_configuration_failure(scan_subprocess(dir, "."), "ERB is not allowed")
-          end
+          with_project(files) { |dir| assert_erb_rejection(scan_subprocess(dir, ".")) }
         end
 
         define_method("test_all_cops_scan_exits_2_as_a_configuration_failure_for_#{name}") do
@@ -176,31 +279,46 @@ module MetzScan
       end
 
       def test_default_scan_rejects_erb_without_executing_it
-        files = { ".rubocop.yml" => EXECUTABLE_ERB_CONFIG, "app/a.rb" => CLEAN_RUBY }
-        with_project(files) do |dir|
-          assert_configuration_failure(scan_subprocess(dir, "."), "ERB is not allowed")
-          refute_path_exists File.join(dir, SENTINEL)
+        with_project("app/a.rb" => CLEAN_RUBY) do |dir|
+          sentinel = File.join(dir, SENTINEL)
+          File.write(File.join(dir, ".rubocop.yml"), executable_erb_config(sentinel))
+
+          assert_erb_rejection(scan_subprocess(dir, "."))
+          refute_path_exists sentinel
         end
       end
 
       def test_suppression_attribution_rejects_erb_without_executing_it
-        with_project(".rubocop.yml" => EXECUTABLE_ERB_CONFIG) do |dir|
+        with_project do |dir|
+          sentinel = File.join(dir, SENTINEL)
+          config_path = File.join(dir, ".rubocop.yml")
+          File.write(config_path, executable_erb_config(sentinel))
+
           error = assert_raises(Scan::SafeProjectConfig::ExecutableConfigError) do
-            Scan::ExcludeEntryLocator.new(File.join(dir, ".rubocop.yml"))
+            Scan::ExcludeEntryLocator.new(config_path)
           end
 
           assert_includes error.message, "ERB is not allowed"
-          refute_path_exists File.join(dir, SENTINEL)
+          refute_path_exists sentinel
         end
       end
 
       private
 
-      def assert_configuration_failure(result, cause)
-        assert_fails_closed(result, cause)
-        assert_includes result.stderr, "RuboCop failed", failure_context(result)
-        refute_includes result.stderr, "internal error", failure_context(result)
-        refute_match(/\.rb:\d+:in /, result.stderr, "expected no Ruby backtrace on stderr\n#{failure_context(result)}")
+      def executable_erb_config(sentinel_path)
+        <<~YAML
+          <% File.write(#{sentinel_path.inspect}, "executed") %>
+          Metz/MethodsTooLong:
+            Exclude:
+              - app/**/*
+        YAML
+      end
+
+      # The rejection tells the user how to proceed: plain YAML, or the trusted --all-cops mode.
+      def assert_erb_rejection(result)
+        assert_configuration_failure(result, "ERB is not allowed")
+        assert_includes result.stderr, "Replace ERB with plain YAML", failure_context(result)
+        assert_includes result.stderr, "--all-cops", failure_context(result)
       end
     end
 
