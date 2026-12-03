@@ -377,3 +377,6 @@ v0.8.0 published: tag v0.8.0 at 88af0a8 (PR #139 merge, green main run 457290699
 
 ## 2026-12-03T19:10Z log
 Reworked PR #145 (plain-YAML default config loading): SafeProjectConfig parses .rubocop.yml with Psych.safe_load (Regexp and Symbol permitted, RuboCop duplicate-key warnings, top-level Hash ValidationError, ConfigNotFoundError) and rejects ERB up front (with a gem-specific error for inherit_gem); ExcludeEntryLocator shares the boundary; --all-cops analyzer suppressions fall back to RuboCop's loaded config for ERB configs; ProjectConfigScope/InheritedConfigPaths guards Bundler.load on BUNDLE_GEMFILE; .rubocop.yml drops ERB while keeping Metz/* excludes checked. Spec tests and independent review by Claude Opus 5.5 (Medium).
+
+## 2026-12-03T21:44Z log
+Fixed red main CI (run 47202057312 on a926585): ScanExitDefaultConfigLoadingTest referenced Scan:: constants but required only metz_scan/cli, which loads the scan command lazily, so two tests raised NameError when they ran before any in-process scan (reproduced with --seed 30169). Added an explicit require of metz_scan/commands/scan; the file passes under seeds 30169 and 1-4, and no other test file uses Scan:: without requiring it. Unblocks Dependabot PRs #141 and #142 (#143 is superseded by #142, which carries rubocop-ast 1.54.0).

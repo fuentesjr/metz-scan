@@ -6,6 +6,7 @@ require "stringio"
 require "tmpdir"
 
 require "metz_scan/cli"
+require "metz_scan/commands/scan"
 require "support/scan_exit_fixtures"
 require "support/scan_subprocess"
 
