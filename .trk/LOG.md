@@ -380,3 +380,6 @@ Reworked PR #145 (plain-YAML default config loading): SafeProjectConfig parses .
 
 ## 2026-12-03T21:44Z log
 Fixed red main CI (run 47202057312 on a926585): ScanExitDefaultConfigLoadingTest referenced Scan:: constants but required only metz_scan/cli, which loads the scan command lazily, so two tests raised NameError when they ran before any in-process scan (reproduced with --seed 30169). Added an explicit require of metz_scan/commands/scan; the file passes under seeds 30169 and 1-4, and no other test file uses Scan:: without requiring it. Unblocks Dependabot PRs #141 and #142 (#143 is superseded by #142, which carries rubocop-ast 1.54.0).
+
+## 2026-12-03T23:58Z log
+Release prep for v0.9.0 (minor, owner-approved 2026-12-03): bumped both gem versions, Gemfile.lock, the release-issue dry-run pin and README install examples to 0.9.0, and drafted docs/releases/v0.9.0.md. Minor because #145 changed default behavior: a default scan on a repo whose .rubocop.yml contains ERB now exits 2 instead of evaluating it (confirmed: same ERB-config repo exits 0 under v0.8.0 and 2 on the prep branch). The notes call #145 out as a security fix at the owner's request.
