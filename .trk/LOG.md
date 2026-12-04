@@ -383,3 +383,6 @@ Fixed red main CI (run 47202057312 on a926585): ScanExitDefaultConfigLoadingTest
 
 ## 2026-12-03T23:58Z log
 Release prep for v0.9.0 (minor, owner-approved 2026-12-03): bumped both gem versions, Gemfile.lock, the release-issue dry-run pin and README install examples to 0.9.0, and drafted docs/releases/v0.9.0.md. Minor because #145 changed default behavior: a default scan on a repo whose .rubocop.yml contains ERB now exits 2 instead of evaluating it (confirmed: same ERB-config repo exits 0 under v0.8.0 and 2 on the prep branch). The notes call #145 out as a security fix at the owner's request.
+
+## 2026-12-04T00:42Z log
+v0.9.0 published: tag v0.9.0 at d81c0c1 (PR #148 merge, green main run 47235772770); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.9.0 PASS, and a fresh consumer of the published gems exits 2 on an ERB .rubocop.yml (the #145 security fix is live); owner pushed both gems to rubygems.org in the same order (0.9.0 confirmed via rubygems.org API).
