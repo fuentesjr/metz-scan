@@ -100,10 +100,10 @@ module MetzScan
             Include:
               - "lib/**/*"
         YAML
-        "app/services/billing.rb" => <<~RUBY
+        "app/operations/billing.rb" => <<~RUBY
           # frozen_string_literal: true
 
-          # Billing service.
+          # Billing operation.
           class Billing
             def call
               :ok
@@ -119,7 +119,7 @@ module MetzScan
       def test_per_cop_inherit_mode_merge_include_preserves_stock_scope
         write_project(FIXTURES)
         assert_default_ops_reported(scan_json("."))
-        assert_includes live_offenses(scan_json(".", "--all-cops")), ["app/services/billing.rb", OPS]
+        assert_includes live_offenses(scan_json(".", "--all-cops")), ["app/operations/billing.rb", OPS]
         assert_equal 1, @status.exitstatus
       end
 
@@ -128,7 +128,7 @@ module MetzScan
       def assert_default_ops_reported(json)
         assert_equal [1, 1, []],
                      [@status.exitstatus, json.dig("summary", "offense_count"), json.fetch("suppressions")]
-        assert_equal [["app/services/billing.rb", OPS]], live_offenses(json)
+        assert_equal [["app/operations/billing.rb", OPS]], live_offenses(json)
       end
     end
 

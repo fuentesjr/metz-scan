@@ -102,8 +102,8 @@ Do not make these, even when a finding disappears:
 - Moving code where the scan does not look, or looks less: an excluded
   directory, an ERB, HAML, or Slim template (only the view cops check them),
   or a directory you add to `AllCops: Exclude`.
-- Renaming a `*Service` class, or moving an operation out of `app/services`
-  or `app/operations`, so a name- or path-scoped cop stops matching.
+- Renaming a `*Service` class, or moving an operation out of `app/operations`,
+  so a name- or path-scoped cop stops matching.
 - Splitting a method into position-named helpers (`step_1`, `build_part_2`,
   `do_build`, `build_impl`) or at an arbitrary line.
 - Moving methods into a mixin, concern, or helper module only the original

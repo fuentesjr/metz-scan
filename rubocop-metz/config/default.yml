@@ -15,7 +15,10 @@ Metz/ClassesTooLong:
   Severity: refactor
   Max: 100
   CountComments: false
-  CountAsOne: []
+  CountAsOne:
+    - array
+    - hash
+    - heredoc
 
 Metz/MethodsTooLong:
   Description: 'Flags methods longer than the configured Max line count; the Metz default is stricter than core RuboCop.'
@@ -23,7 +26,11 @@ Metz/MethodsTooLong:
   Severity: refactor
   Max: 5
   CountComments: false
-  CountAsOne: []
+  CountAsOne:
+    - array
+    - hash
+    - heredoc
+    - method_call
   AllowedMethods: []
   AllowedPatterns: []
 
@@ -105,7 +112,7 @@ Metz/ControllersTooManyDirectCollaborators:
 
 Metz/OperationsTooManyPublicMethods:
   Description: >-
-    Flags classes under app/services or app/operations that expose more than
+    Flags classes under app/operations that expose more than
     MaxPublicMethods public methods (excluding AllowedMethods such as initialize).
   Enabled: true
   Severity: refactor
@@ -113,7 +120,6 @@ Metz/OperationsTooManyPublicMethods:
   AllowedMethods:
     - initialize
   Include:
-    - 'app/services/**/*.rb'
     - 'app/operations/**/*.rb'
   VersionAdded: '0.6'
 

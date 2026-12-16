@@ -12,7 +12,7 @@ module RuboCop
       # entry method. Legitimate operations are thin commands with a single
       # intentional API (typically `call` / `perform`), not multi-use bags.
       #
-      # Scoped to operation-shaped paths (`app/services/**`, `app/operations/**`).
+      # Scoped to operation paths (`app/operations/**`).
       # Full standard: docs/application-operations.md (rule R1) in this repo.
       class OperationsTooManyPublicMethods < RuboCop::Cop::Base
         extend ::Metz::CopMetadata

@@ -192,7 +192,7 @@ Implement under **metz-scan / rubocop-metz** with `why_it_matters` + `suggested_
 
 | ID | Rule | Detects | Home | Status |
 |----|------|---------|------|--------|
-| R1 | **Single public entry** on classes in operation paths (`app/services/**`, `app/operations/**`, configurable) | I3 multi-method bags | `Metz/OperationsTooManyPublicMethods` | **shipped** |
+| R1 | **Single public entry** on classes in operation paths (`app/operations/**` by default, configurable via `Include`) | I3 multi-method bags | `Metz/OperationsTooManyPublicMethods` | **shipped** |
 | R2 | **God `*Service` class** — `*Service` name + multiple public methods | I3 | `Metz/GodServiceClass` | **shipped** |
 | R3 | **Trivial CRUD operation** — body is essentially one create/update/destroy (heuristic) | I1 | metz-scan | **rejected** (2026-07-20): one-write syntax does not distinguish a CRUD wrapper from an operation that also performs I/O |
 | R4 | **Fat operation body** — `call`/`perform` over line or branch thresholds | I4 / thinness failure | metz-scan | **rejected** (2026-07-20): overlaps `Metz/MethodsTooLong` |

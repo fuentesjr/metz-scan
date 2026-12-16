@@ -40,6 +40,71 @@ class CopMetzGodServiceClassTest < Minitest::Test
     assert_includes Array(entry["AllowedMethods"]), "initialize"
   end
 
+  def test_forwarding_wrapper_is_one_entry
+    refute_offense(<<~RUBY, file: "lib/user_service.rb")
+      class UserService
+        def self.call(...); new(...).call; end
+        def initialize(...); end
+        def call; end
+      end
+    RUBY
+  end
+
+  def test_singleton_block_wrapper_is_one_entry
+    refute_offense(<<~RUBY, file: "lib/user_service.rb")
+      class UserService
+        class << self
+          def call(...); new(...).call; end
+        end
+        def initialize(...); end
+        def call; end
+      end
+    RUBY
+  end
+
+  def test_wrapper_and_refund_are_two_entries
+    source = "class UserService; def self.call; new.call; end; def call; end; def refund; end; end"
+    metz_inspect(source, "lib/user_service.rb")
+    assert_equal 1, @metz_offenses.size
+    assert_includes @metz_offenses.first.message, "2 public methods (:call, :refund)"
+  end
+
+  def test_logging_before_delegation_keeps_both_entries
+    metz_inspect("class UserService; def self.call; log; new.call; end; def call; end; end", "lib/user_service.rb")
+    assert_equal 1, @metz_offenses.size
+    assert_includes @metz_offenses.first.message, "2 public methods"
+  end
+
+  def test_conditional_argument_keeps_both_entries
+    source = "class UserService; def self.call; new.call(ok ? a : b); end; def call(value); end; end"
+    metz_inspect(source, "lib/user_service.rb")
+    assert_equal 1, @metz_offenses.size
+    assert_includes @metz_offenses.first.message, "2 public methods"
+  end
+
+  def test_private_instance_visibility_keeps_singleton_methods_public
+    metz_inspect(<<~RUBY, "lib/user_service.rb")
+      class UserService
+        private
+        def call; end
+        def self.call; new.call; end
+        def self.preview; end
+      end
+    RUBY
+    assert_equal 1, @metz_offenses.size
+    assert_includes @metz_offenses.first.message, "2 public methods (:call, :preview)"
+  end
+
+  {
+    singleton_block: "class << self; def preview; end; end; private_class_method :preview",
+    explicit_receiver: "def self.preview; end; self.private_class_method :preview"
+  }.each do |form, definition|
+    define_method("test_ignores_#{form}_private_class_method") do
+      source = "class UserService; def self.call; new.call; end; def call; end; #{definition}; end"
+      refute_offense(source, file: "lib/user_service.rb")
+    end
+  end
+
   def test_fires_on_multi_method_service_class
     source = <<~RUBY
       class UserService
