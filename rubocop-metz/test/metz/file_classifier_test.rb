@@ -20,7 +20,7 @@ class MetzFileClassifierTest < Minitest::Test
       controller?: "app/controllers/x_controller.rb",
       view?: "app/views/x/index.html.erb",
       model?: "app/models/x.rb",
-      operation?: "app/services/x.rb"
+      operation?: "app/operations/x.rb"
     }
 
     hits.each do |predicate, path|
@@ -90,10 +90,9 @@ class MetzFileClassifierTest < Minitest::Test
     end
   end
 
-  def test_operation_predicate_matches_services_and_operations_paths
+  def test_operation_predicate_matches_only_operations_paths
     %w[
-      app/services/checkout.rb
-      app/services/billing/charge.rb
+      /project/app/operations/admin/sync.rb
       app/operations/import_accounts.rb
       app/operations/admin/sync.rb
     ].each do |path|
@@ -103,6 +102,10 @@ class MetzFileClassifierTest < Minitest::Test
     %w[
       app/models/user.rb
       app/controllers/users_controller.rb
+      app/services/checkout.rb
+      app/services/billing/charge.rb
+      /project/app/services/billing/charge.rb
+      app/operations/checkout.txt
       lib/services/checkout.rb
       app/service/checkout.rb
       app/services/checkout.txt

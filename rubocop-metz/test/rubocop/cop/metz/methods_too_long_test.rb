@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../../test_helper"
+require_relative "../../../metz/test/length_examples"
 
 class RuboCopCopMetzMethodsTooLongTest < Minitest::Test
   include Metz::Test::CopHelper
@@ -10,6 +11,8 @@ class RuboCopCopMetzMethodsTooLongTest < Minitest::Test
   end
 
   def cop_config
+    return shipped_config if @use_defaults
+
     {
       "Max" => 5,
       "CountComments" => false,
@@ -17,6 +20,38 @@ class RuboCopCopMetzMethodsTooLongTest < Minitest::Test
       "AllowedMethods" => [],
       "AllowedPatterns" => []
     }
+  end
+
+  def shipped_config
+    YAML.load_file(File.expand_path("../../../../config/default.yml", __dir__)).fetch("Metz/MethodsTooLong")
+  end
+
+  def test_shipped_count_as_one
+    assert_equal %w[array hash heredoc method_call], shipped_config.fetch("CountAsOne")
+  end
+
+  %i[broadcast heredoc hash array positional].each do |example|
+    define_method("test_shipped_defaults_fold_#{example}") do
+      @use_defaults = true
+      refute_offense(LengthExamples::METHODS.fetch(example))
+    end
+  end
+
+  %i[hash heredoc positional].each do |example|
+    define_method("test_empty_count_as_one_counts_physical_lines_for_#{example}") do
+      assert_metz_offense_count(1, LengthExamples::METHODS.fetch(example))
+    end
+  end
+
+  def test_shipped_defaults_flag_statements
+    @use_defaults = true
+    assert_metz_offense_count(1, LengthExamples::METHODS.fetch(:statements))
+    assert_includes @metz_offenses.first.message, "[6/5]"
+  end
+
+  def test_shipped_defaults_flag_block
+    @use_defaults = true
+    assert_metz_offense_count(1, LengthExamples::METHODS.fetch(:block))
   end
 
   def test_registered_in_global_registry

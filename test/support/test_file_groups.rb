@@ -23,6 +23,7 @@ module MetzScan
       "test/metz_scan/commands/scan_analyzer_*_test.rb",
       "test/metz_scan/commands/scan_baseline_test.rb",
       "test/metz_scan/commands/scan_config_disabled_test.rb",
+      "test/metz_scan/commands/scan_count_as_one_test.rb",
       "test/metz_scan/commands/scan_directory_view_templates_test.rb",
       "test/metz_scan/commands/scan_error_test.rb",
       "test/metz_scan/commands/scan_exit_errors_test.rb",

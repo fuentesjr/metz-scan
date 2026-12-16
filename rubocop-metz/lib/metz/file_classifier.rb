@@ -22,7 +22,7 @@ module Metz
     VIEW_PATTERN       = %r{(?:\A|/)app/views/[^\0]+\.(?:erb|haml|slim)\z}
     TEMPLATE_PATTERN   = /\.(?:erb|haml|slim)\z/
     MODEL_PATTERN      = %r{(?:\A|/)app/models/[^\0]+\.rb\z}
-    OPERATION_PATTERN  = %r{(?:\A|/)app/(?:services|operations)/[^\0]+\.rb\z}
+    OPERATION_PATTERN  = %r{(?:\A|/)app/operations/[^\0]+\.rb\z}
 
     module_function
 
@@ -42,9 +42,9 @@ module Metz
       normalize(path).match?(MODEL_PATTERN)
     end
 
-    # Application-operation homes (legacy `app/services` and preferred
-    # `app/operations`). Path alone does not legitimize a class; it only
-    # scopes shape cops such as OperationsTooManyPublicMethods.
+    # Application-operation home (`app/operations`). Path alone does not
+    # legitimize a class; it only scopes shape cops such as
+    # OperationsTooManyPublicMethods when no explicit Include is configured.
     def operation?(path)
       normalize(path).match?(OPERATION_PATTERN)
     end

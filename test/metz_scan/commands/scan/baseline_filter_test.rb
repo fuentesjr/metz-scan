@@ -102,7 +102,8 @@ module MetzScan
 
         op_cfg = RuboCop::Config.new("Metz/OperationsTooManyPublicMethods" => { "MaxPublicMethods" => 1 })
         op_src = "::Big = Class.new do\n  def call; end\n  def refund; end\nend\n"
-        op = inspect_source(RuboCop::Cop::Metz::OperationsTooManyPublicMethods.new(op_cfg), op_src, "app/services/b.rb")
+        op_cop = RuboCop::Cop::Metz::OperationsTooManyPublicMethods.new(op_cfg)
+        op = inspect_source(op_cop, op_src, "app/operations/b.rb")
         assert_includes op.first.message, "Operation `::Big` defines 2 public methods"
       end
 

@@ -118,13 +118,31 @@ module MetzScan
 
       ALL_COPS_HEADER = "AllCops:\n  NewCops: disable\n  SuggestExtensions: false\n\n"
 
-      def test_merged_operations_include_reports_services_and_commands_in_default_and_all_cops
+      def test_default_services_only_report_service_classes_to_god_service_class
+        files = { "app/services/client.rb" => two_public_methods_class("Client"),
+                  "app/services/user_service.rb" => two_public_methods_class("UserService") }
+        with_project(files) do |dir|
+          result = scan_subprocess(dir, ".", "--format", "json")
+          assert_includes inspected_paths(result), "app/services/client.rb"
+          assert_reports_cops(result, { "app/services/user_service.rb" => ["Metz/GodServiceClass"] })
+        end
+      end
+
+      def test_merged_include_can_restore_services
+        files = { ".rubocop.yml" => merged_ops_config.sub("app/commands", "app/services"),
+                  "app/services/client.rb" => two_public_methods_class("Client") }
+        with_project(files) do |dir|
+          assert_reports_cops(scan_subprocess(dir, ".", "--format", "json"), { "app/services/client.rb" => [OPS_COP] })
+        end
+      end
+
+      def test_merged_operations_include_reports_operations_and_commands_in_default_and_all_cops
         with_project(merged_operations_project) do |dir|
           assert_default_and_all_cops_report_both(dir)
         end
       end
 
-      def test_replacing_operations_include_drops_services_and_reports_only_commands
+      def test_replacing_operations_include_drops_operations_and_reports_only_commands
         config = "#{OPS_COP}:\n  Include:\n    - \"app/commands/**/*.rb\"\n"
         with_project(operations_files(config)) do |dir|
           assert_only_commands_reported(scan_subprocess(dir, ".", "--format", "json"))
@@ -151,7 +169,7 @@ module MetzScan
 
       def operations_files(config)
         { ".rubocop.yml" => config,
-          "app/services/billing.rb" => two_public_methods_class("Billing"),
+          "app/operations/billing.rb" => two_public_methods_class("Billing"),
           "app/commands/charge_order.rb" => two_public_methods_class("ChargeOrder") }
       end
 
@@ -161,7 +179,7 @@ module MetzScan
       end
 
       def assert_default_and_all_cops_report_both(dir)
-        expected = { "app/commands/charge_order.rb" => [OPS_COP], "app/services/billing.rb" => [OPS_COP] }
+        expected = { "app/commands/charge_order.rb" => [OPS_COP], "app/operations/billing.rb" => [OPS_COP] }
         default_result = scan_subprocess(dir, ".", "--format", "json")
         assert_reports_cops(default_result, expected)
         assert_no_suppressions(default_result)
@@ -171,7 +189,7 @@ module MetzScan
       def assert_all_cops_reports_ops_on_both(result)
         assert_equal 1, result.exitstatus, failure_context(result)
         cops = offense_cops_by_path(result)
-        assert_includes cops["app/services/billing.rb"], OPS_COP, failure_context(result)
+        assert_includes cops["app/operations/billing.rb"], OPS_COP, failure_context(result)
         assert_includes cops["app/commands/charge_order.rb"], OPS_COP, failure_context(result)
       end
     end

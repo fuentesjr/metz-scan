@@ -43,11 +43,146 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
     assert_equal true, entry["Enabled"]
     assert_equal 1, entry["MaxPublicMethods"]
     assert_includes Array(entry["AllowedMethods"]), "initialize"
-    assert_includes Array(entry["Include"]), "app/services/**/*.rb"
-    assert_includes Array(entry["Include"]), "app/operations/**/*.rb"
+    assert_equal ["app/operations/**/*.rb"], entry.fetch("Include")
   end
 
-  def test_fires_on_two_public_methods_in_app_services
+  def test_service_adapter_is_out_of_scope_by_default
+    refute cop.relevant_file?(SERVICE_PATH)
+    refute_offense("class CheckoutAdapter; def call; end; def refund; end; end", file: SERVICE_PATH)
+  end
+
+  # Only a direct wrapper around the same public entry counts once (#152).
+  {
+    build: "def self.build(...); new(...).build; end; def initialize(...); end; def build; end",
+    singleton_block: "class << self; def call; new.call; end; end; def call; end",
+    explicit_self: "def self.call(...); self.new(...).call; end; def call; end",
+    forwarding: "def self.call(*args, **kwargs, &block); new.call(*args, **kwargs, &block); end; def call(...); end",
+    parenthesized_call: "def self.call; (new.call); end; def call; end",
+    parenthesized_receiver: "def self.call; ((new).call); end; def call; end",
+    anonymous_forwarding: "def self.call(*, **, &); new(*, **).call(&); end; def call(*, **, &); end",
+    keyword_shorthand: "def self.call(x:); new(x:).call; end; def call; end",
+    split: "def self.call(x, y); new(x).call(y); end; def call(y); end",
+    instance_first: "def call; end; def self.call; new.call; end"
+  }.each do |form, body|
+    define_method("test_counts_#{form}_wrapper_once") do
+      refute_offense("class RecentInterviewVarietyContext; #{body}; end", file: OPERATION_PATH)
+    end
+  end
+
+  def test_anonymous_operation_counts_wrapper_once
+    refute_offense("Class.new do; def self.call; new.call; end; def call; end; end", file: OPERATION_PATH)
+  end
+
+  {
+    extra_entry: ["def self.call; new.call; end; def call; end; def refund; end", ":call, :refund"],
+    two_pairs: ["def self.call; new.call; end; def call; end; def self.refund; new.refund; end; def refund; end",
+                ":call, :refund"],
+    different_name: ["def self.run; new.call; end; def call; end", ":run, :call"],
+    private_target: ["def self.call; new.call; end; def self.preview; end; private def call; end", ":call, :preview"],
+    missing_target: ["def self.call; new.call; end; def self.preview; end", ":call, :preview"],
+    extra_logic: ["def self.call(x); log(x); new(x).call; end; def call; end", nil],
+    conditional: ["def self.call; new.call if ready?; end; def call; end", nil],
+    other_receiver: ["def self.call; client.call; end; def call; end", nil],
+    conditional_call_argument: ["def self.call; new.call(ok ? a : b); end; def call(value); end", nil],
+    conditional_constructor_argument: ["def self.call; new(ok ? a : b).call; end; def call; end", nil],
+    computed_argument: ["def self.call; new(build_deps).call; end; def call; end", nil],
+    computed_keyword: ["def self.call(x); new(x: normalize(x)).call; end; def call; end", nil],
+    independent: ["def self.call; :ok; end; def call; :ok; end", nil]
+  }.each do |form, (body, names)|
+    define_method("test_counts_two_entries_for_#{form}") do
+      metz_inspect("class Checkout; #{body}; end", OPERATION_PATH)
+      assert_equal 1, @metz_offenses.size
+      expected = names ? "2 public methods (#{names})" : "2 public methods"
+      assert_includes @metz_offenses.first.message, expected
+    end
+  end
+
+  {
+    foreign_method: "def Other.call; end",
+    foreign_block: "class << Other; def call; end; end"
+  }.each do |form, definition|
+    define_method("test_ignores_#{form}_alongside_public_pair") do
+      source = "class Checkout; def self.call; new.call; end; def call; end; #{definition}; end"
+      refute_offense(source, file: OPERATION_PATH)
+    end
+
+    define_method("test_#{form}_cannot_supply_instance_target") do
+      source = "class Checkout; def self.call; new.call; end; def self.preview; end; #{definition}; end"
+      metz_inspect(source, OPERATION_PATH)
+      assert_equal 1, @metz_offenses.size
+      assert_includes @metz_offenses.first.message, "2 public methods (:call, :preview)"
+    end
+  end
+
+  %i[private protected].each do |visibility|
+    define_method("test_#{visibility}_instance_visibility_keeps_singleton_methods_public") do
+      metz_inspect(<<~RUBY, OPERATION_PATH)
+        class Checkout
+          #{visibility}
+          def call; end
+          def self.call; new.call; end
+          def self.preview; end
+        end
+      RUBY
+      assert_equal 1, @metz_offenses.size
+      assert_includes @metz_offenses.first.message, "2 public methods (:call, :preview)"
+    end
+  end
+
+  {
+    singleton_block: "class << self; def preview; end; end; private_class_method :preview",
+    explicit_receiver: "def self.preview; end; self.private_class_method :preview",
+    explicit_inline: "self.private_class_method def self.preview; end",
+    singleton_private: "def self.preview; end; class << self; private :preview; end",
+    named: "def self.preview; end; private_class_method :preview",
+    inline: "private_class_method def self.preview; end"
+  }.each do |form, definition|
+    define_method("test_ignores_#{form}_private_class_method") do
+      source = "class Checkout; def self.call; new.call; end; def call; end; #{definition}; end"
+      refute_offense(source, file: OPERATION_PATH)
+    end
+  end
+
+  def test_ignores_method_on_the_singleton_class_itself
+    refute_offense(<<~RUBY, file: OPERATION_PATH)
+      class Checkout
+        def self.call; new.call; end
+        def call; end
+        class << self
+          def self.preview; end
+        end
+      end
+    RUBY
+  end
+
+  def test_public_class_method_exposes_private_singleton_block_method
+    metz_inspect(<<~RUBY, OPERATION_PATH)
+      class Checkout
+        def self.call; new.call; end
+        def call; end
+        class << self
+          private
+          def preview; end
+        end
+        public_class_method :preview
+      end
+    RUBY
+    assert_equal 1, @metz_offenses.size
+    assert_includes @metz_offenses.first.message, "2 public methods (:call, :preview)"
+  end
+
+  def test_singleton_definition_preserves_private_instance_visibility
+    refute_offense(<<~RUBY, file: OPERATION_PATH)
+      class Checkout
+        def call; end
+        private
+        def self.call; new.call; end
+        def helper; end
+      end
+    RUBY
+  end
+
+  def test_fires_on_two_public_methods_in_app_operations
     source = <<~RUBY
       class Checkout
         def call
@@ -58,7 +193,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    metz_inspect(source, SERVICE_PATH)
+    metz_inspect(source, OPERATION_PATH)
 
     assert_equal 1, @metz_offenses.size
     assert_equal "Operation `Checkout` defines 2 public methods (:call, :refund); " \
@@ -108,7 +243,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    refute_offense(source, file: SERVICE_PATH)
+    refute_offense(source, file: OPERATION_PATH)
   end
 
   def test_silent_when_helpers_are_private
@@ -128,7 +263,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    refute_offense(source, file: SERVICE_PATH)
+    refute_offense(source, file: OPERATION_PATH)
   end
 
   def test_silent_for_private_def_inline
@@ -142,7 +277,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    refute_offense(source, file: SERVICE_PATH)
+    refute_offense(source, file: OPERATION_PATH)
   end
 
   def test_silent_outside_operation_paths
@@ -167,7 +302,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    metz_inspect(source, SERVICE_PATH)
+    metz_inspect(source, OPERATION_PATH)
 
     assert_equal 1, @metz_offenses.size
     assert_match(/:call/, @metz_offenses.first.message)
@@ -187,7 +322,7 @@ class CopMetzOperationsTooManyPublicMethodsTest < Minitest::Test
       end
     RUBY
 
-    metz_inspect(source, SERVICE_PATH)
+    metz_inspect(source, OPERATION_PATH)
 
     assert_equal 1, @metz_offenses.size
   end
