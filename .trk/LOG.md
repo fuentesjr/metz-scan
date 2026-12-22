@@ -392,3 +392,6 @@ Fixed #152, #153, and #154 per owner-approved contracts: narrowed Metz/Operation
 
 ## 2026-12-22T00:00Z log
 Release prep for v0.10.0 (minor): bumped both gem versions, Gemfile.lock, the release-issue dry-run pin and README install examples to 0.10.0, and drafted docs/releases/v0.10.0.md. Minor because #155 changed default behavior on three cops. A v0.9.0-vs-HEAD scan of a small sample app confirmed the notes: length and wrapper findings drop, app/services is out of the operations cop by default, and a def self.x after a bare private is newly counted as public. Project Include is honored in default mode; project CountAsOne only under --all-cops.
+
+## 2026-12-22T00:31Z log
+v0.10.0 published: tag v0.10.0 at 27a44a9 (PR #156 merge, green main run 50934588886); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.10.0 PASS, and a fresh consumer of the published gems shows the #155 cop changes; owner pushed both gems to rubygems.org in the same order (0.10.0 confirmed via rubygems.org API, checksums match the GitHub Packages builds).
