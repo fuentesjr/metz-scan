@@ -75,6 +75,7 @@ module Metz
 
       def visit_attributes
         nil while visit_ruby_group || visit_html_attributes
+        add_unread(@position, @source[@position]) if @source.match?(/\G[{\[]/, @position)
       end
 
       # The shortest group that parses as Ruby is the whole group.
@@ -82,14 +83,14 @@ module Metz
         close = { "{" => "}", "[" => "]" }[@source[@position]]
         stop = @position
         while close && (stop = @source.index(close, stop + 1))
-          return @position = stop + 1 if add_ruby_group(@source[@position..stop])
+          return @position = stop + 1 if read_ruby_group(@source[@position..stop])
         end
       end
 
       # HAML passes `{ hash, key: value }` on as method arguments. That is not a
       # Ruby hash, so it is read as an array.
-      def add_ruby_group(group)
-        [group, "[#{group[1...-1]}]"].any? { |body| add_ruby(@position, nil, body:) }
+      def read_ruby_group(group)
+        [group, "[#{group[1...-1]}]"].any? { |body| read_ruby(@position, body) }
       end
 
       def visit_html_attributes

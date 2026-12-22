@@ -95,7 +95,7 @@ module Metz
       end
 
       # `#{{expr}}` is Slim's unescaped interpolation.
-      def add_interpolation(start, stop)
+      def read_interpolation(start, stop)
         super || (@source[start] == "{" && super(start + 1, stop - 1))
       end
     end

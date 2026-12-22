@@ -22,8 +22,8 @@ module MetzScan
 
         module_function
 
-        def scan(paths, all_cops:, store: nil)
-          run(paths, options: scan_options(all_cops), config_store: config_store(all_cops, store), all_cops: all_cops)
+        def scan(paths, all_cops:, config_store:)
+          run(paths, options: scan_options(all_cops), config_store: config_store, all_cops: all_cops)
         end
 
         def run(paths, options:, config_store:, all_cops: false)

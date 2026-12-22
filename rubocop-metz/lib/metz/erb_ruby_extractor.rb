@@ -37,6 +37,15 @@ module Metz
       snippets
     end
 
+    # Offsets of the tags whose Ruby `call` leaves out because it cannot be read.
+    def unread_offsets(processed_source)
+      tags = enumerate_matches(processed_source.buffer.source).reject do |match|
+        SKIPPED_KINDS.include?(match[:kind]) || TemplateRubyFragment.structure?(match[:body], processed_source) ||
+          snippet_for(match, processed_source)
+      end
+      tags.map { |match| match.begin(0) }
+    end
+
     def handles?(path)
       File.extname(path.to_s) == ".erb"
     end

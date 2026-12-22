@@ -12,6 +12,7 @@ require "metz_scan/commands/scan/rubocop_failure"
 require "metz_scan/commands/scan/rubocop_invocation"
 require "metz_scan/commands/scan/suppression_ledger"
 require "metz_scan/commands/scan/target_ruby_version"
+require "metz_scan/commands/scan/unread_template_note"
 
 module MetzScan
   module Commands
@@ -31,17 +32,23 @@ module MetzScan
           store = scope[:store] || (ProjectConfigScope.store unless all_cops)
           exec_store = ExecutionConfigStore.new(store) unless all_cops
           files = inspection_paths(paths, all_cops: all_cops, store: store, target_files: scope[:target_files])
-          report = files.empty? ? empty_report : scan(files, all_cops: all_cops, store: store)
+          report = files.empty? ? empty_report : scan(files, stderr, all_cops: all_cops, store: store)
           report.tap { ProjectConfigScope.warn_scope_notes(files, stderr, exec_store: exec_store) unless all_cops }
         end
 
-        def self.scan(paths, all_cops:, store: nil)
+        def self.scan(paths, stderr, all_cops:, store: nil)
           report = TargetRubyVersion.with_project_config(paths, all_cops: all_cops, store: store) do
-            parse_output(RuboCopInvocation.scan(paths, all_cops: all_cops, store: store))
+            checked_files(paths, stderr, RuboCopInvocation.config_store(all_cops, store), all_cops: all_cops)
           end
           return report if all_cops
 
           SuppressionLedger.with_store(store) { SuppressionLedger.apply(report) }
+        end
+
+        def self.checked_files(paths, stderr, config_store, all_cops:)
+          parse_output(RuboCopInvocation.scan(paths, all_cops: all_cops, config_store: config_store)).tap do |report|
+            UnreadTemplateNote.print_note(report, config_store, stderr)
+          end
         end
 
         # Only what RuboCop and config loading raise; a metz-scan bug keeps its class and backtrace.

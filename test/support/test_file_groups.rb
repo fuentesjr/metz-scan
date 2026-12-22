@@ -40,6 +40,7 @@ module MetzScan
       "test/metz_scan/commands/scan_stock_guidance_scope_test.rb",
       "test/metz_scan/commands/scan_suppression_ledger_test.rb",
       "test/metz_scan/commands/scan_test.rb",
+      "test/metz_scan/commands/scan_unread_template_note_test.rb",
       "test/metz_scan/commands/scan_widened_include_test.rb"
     ].freeze
     # Slow files measured at 9s or more (2026-10-14, serial), longest first. The

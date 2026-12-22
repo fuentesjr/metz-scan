@@ -16,6 +16,11 @@ module Metz
       snippets
     end
 
+    # Offsets of the Ruby that `call` leaves out because it cannot be read.
+    def unread_offsets(processed_source)
+      self::Walker.new(processed_source).unread_offsets
+    end
+
     def install!
       extractors = RuboCop::Runner.ruby_extractors
       entrypoint = method(:call)

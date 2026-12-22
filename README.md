@@ -261,6 +261,14 @@ generator or config templates, are skipped. Template files passed explicitly are
 checked in every mode. Templates get `Metz/*` findings only: stock and custom cops
 skip them, even under `--all-cops` or plain `rubocop`, because their autocorrect
 would break the template.
+
+Template Ruby that does not parse on its own, such as `<% x = 1; if y %>`, is not
+checked. `scan` names those places in one `metz-scan: note:` line on stderr, in
+every mode and format. The note does not change the exit status, the compliance
+percentage, or the report, so a view with unread Ruby can still count as clean.
+Put each statement in its own tag or on its own line to have it checked. Plain
+`rubocop` skips the same Ruby without a note.
+
 `--all-cops` uses RuboCop's own file discovery.
 
 In default mode, `scan` reports stock Metz opinion on your project: it honors

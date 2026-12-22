@@ -21,14 +21,24 @@ module Metz
       @source = processed_source.buffer.source
       @position = 0
       @snippets = []
+      @unread_offsets = []
     end
 
     def snippets
-      read_line until @position >= @source.length
+      read_template
       @snippets
     end
 
+    def unread_offsets
+      read_template
+      @unread_offsets
+    end
+
     private
+
+    def read_template
+      read_line until @position >= @source.length
+    end
 
     # A nested block already ends past its last line break.
     def read_line
@@ -44,6 +54,17 @@ module Metz
     end
 
     def add_ruby(start, stop, body: @source[start...stop])
+      read_ruby(start, body) || add_unread(start, body)
+    end
+
+    def add_unread(start, body)
+      @unread_offsets << (start + body[/\A\s*/].length) unless structure?(body)
+      nil
+    end
+
+    def structure?(body) = TemplateRubyFragment.structure?(body, @processed_source)
+
+    def read_ruby(start, body)
       snippet = TemplateRubyFragment.snippet(body, start, @processed_source)
       @snippets << snippet if snippet
       snippet
@@ -66,8 +87,12 @@ module Metz
     end
 
     def add_interpolation(start, stop)
+      read_interpolation(start, stop) || add_unread(start, @source[start...stop])
+    end
+
+    def read_interpolation(start, stop)
       code = @source[start...stop]
-      add_ruby(start + code[/\A\s*/].length, stop, body: code.strip)
+      read_ruby(start + code[/\A\s*/].length, code.strip)
     end
 
     # Text ends with its line, or with its block when `indent` is given.
