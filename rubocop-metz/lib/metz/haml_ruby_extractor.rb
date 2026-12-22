@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "template_ruby_extractor"
+require_relative "template_walker"
 
 module Metz
   # Ruby extractor for HAML view templates. Mirrors `Metz::ErbRubyExtractor`:
@@ -13,25 +14,19 @@ module Metz
   #     after an element (`%p= expr`, `.note{ ... }!= expr`)
   #   * `- stmt`             - silent script, including control openers
   #                            (`- if cond`, `- items.each do |item|`)
-  #   * `%p{ key: expr }`    - a single-line Ruby attribute hash
+  #   * `%p{ key: expr }`    - a Ruby attribute hash
+  #   * `%p(key=expr)`       - HTML-style attributes, unquoted or interpolated
+  #   * `%p[expr]`           - an object reference
+  #   * `#{expr}`            - in text, `/` comments, and filter bodies
   #   * `:ruby` filter       - indented block of plain Ruby
   #
-  # `-#` comments, `==` interpolated text, other filters' bodies (`:css`,
-  # `:javascript`, ...), and HTML-style `(...)` or object reference `[...]`
-  # attributes are not extracted; output after those attribute groups still
-  # is. Every `.haml` file is extracted; each cop's own scope decides which
-  # files it checks. Each fragment is handed
-  # to RuboCop as its own `ProcessedSource` whose offset points at the
-  # fragment's column in the original template; fragments that are not valid
-  # Ruby on their own are skipped.
+  # Script continues over lines that end in `,` or ` |`, and attributes may span
+  # lines. `-#` comments and the text nested under them are skipped. Every
+  # `.haml` file is extracted; each cop's own scope decides which files it
+  # checks. Fragments that are not valid Ruby on their own are skipped, which
+  # leaves out the ERB tags in an `:erb` filter.
   module HamlRubyExtractor
     extend TemplateRubyExtractor
-
-    SILENT_LINE = /\A[ \t]*-(?!#)[ \t]*(?<body>.*)$/
-    ELEMENT     = /\A[ \t]*(?<name>(?:%[\w:-]+)?(?:[.#][\w-]+)*)/
-    OUTPUT      = /\G[<>]*(?:[!&]?=|~)(?!=)[ \t]*(?<body>.*)$/
-    GROUPS      = { "(" => ")", "[" => "]" }.freeze
-    FILTER_LINE = /\A(?<indent>[ \t]*):(?<name>\w+)[ \t]*$/
 
     module_function
 
@@ -39,53 +34,99 @@ module Metz
       File.extname(path.to_s) == ".haml"
     end
 
-    def line_fragments(line, processed_source)
-      silent = line.match(SILENT_LINE)
-      return [[silent[:body], silent.begin(:body)]] if silent
+    # Reads HAML one line at a time, with each run of ` |` lines joined first.
+    class Walker < TemplateWalker
+      COMMENT = /\G(?<indent>[ \t]*)-#/
+      FILTER = /\G(?<indent>[ \t]*):(?<name>\w+)[ \t]*$/
+      SILENT = /\G[ \t]*-[ \t]*/
+      ELEMENT = /\G(?:%[\w:-]+|(?=[.#][\w:@-]))[\w:.#@-]*/
+      # After a space, `=` is text: `%p = expr`.
+      OUTPUT = /\G[<>]*[!&]?[=~](?!=)[ \t]*/
+      # `?,` and `?\,` are character literals.
+      CONTINUED = /(?<!\W\?)(?<!\?\\),[ \t]*\z/
+      QUOTED = /(?<quote>["'])(?>\\.|##{BRACES}|(?!\k<quote>)[^\\])*+\k<quote>/m
+      HTML_ATTRIBUTE = /\s*[\w:@#.-]+(?:\s*=\s*(?:#{QUOTED}|(?<code>[^\s"')][^\s)]*)))?/m
+      HTML_ATTRIBUTES = /\G\((?>#{HTML_ATTRIBUTE})*+\s*\)/m
 
-      hashes, stop = element_attributes(line, line.match(ELEMENT), processed_source)
-      [*hashes, output(line, stop)].compact
-    end
+      def initialize(processed_source)
+        super
+        @source = HamlMultiline.join(@source)
+      end
 
-    def element_attributes(line, element, processed_source)
-      return [[], element.end(0)] if element[:name].empty?
+      private
 
-      attribute_groups(line, element.end(0), processed_source)
-    end
+      def visit_line
+        if (comment = skip(COMMENT)) then skip_block(comment[:indent])
+        elsif (filter = skip(FILTER)) then visit_filter(filter)
+        elsif skip(SILENT) then add_script(CONTINUED)
+        else visit_element
+        end
+      end
 
-    # Walks the `{...}`, `(...)`, and `[...]` groups after an element name and
-    # returns the Ruby attribute hashes among them plus the column past them.
-    def attribute_groups(line, start, processed_source)
-      stop = group_end(line, start, processed_source)
-      return [[], start] unless stop
+      def visit_filter(filter)
+        filter[:name] == "ruby" ? add_ruby_block(filter[:indent]) : add_text(indent: filter[:indent])
+      end
 
-      hashes, past = attribute_groups(line, stop + 1, processed_source)
-      hashes.unshift([line[start..stop], start]) if line[start] == "{"
-      [hashes, past]
-    end
+      def visit_element
+        skip(/\G[ \t]*/)
+        visit_attributes if skip(ELEMENT)
+        skip(OUTPUT) ? add_script(CONTINUED) : add_text
+      end
 
-    # The shortest `{...}` that parses as Ruby is a hash; `(...)` and `[...]`
-    # end at their balancing bracket.
-    def group_end(line, start, processed_source)
-      case line[start]
-      when "{" then (start...line.length).find { |i| hash_end?(line, start, i, processed_source) }
-      when "(", "[" then balanced_end(line, start)
+      def visit_attributes
+        nil while visit_ruby_group || visit_html_attributes
+      end
+
+      # The shortest group that parses as Ruby is the whole group.
+      def visit_ruby_group
+        close = { "{" => "}", "[" => "]" }[@source[@position]]
+        stop = @position
+        while close && (stop = @source.index(close, stop + 1))
+          return @position = stop + 1 if add_ruby_group(@source[@position..stop])
+        end
+      end
+
+      # HAML passes `{ hash, key: value }` on as method arguments. That is not a
+      # Ruby hash, so it is read as an array.
+      def add_ruby_group(group)
+        [group, "[#{group[1...-1]}]"].any? { |body| add_ruby(@position, nil, body:) }
+      end
+
+      def visit_html_attributes
+        return unless @source.match?(HTML_ATTRIBUTES, @position)
+
+        skip(/\G\(/)
+        while (attribute = skip(/\G#{HTML_ATTRIBUTE}/)) do add_html_value(attribute) end
+        skip(/\G\s*\)/)
+      end
+
+      def add_html_value(attribute)
+        return add_ruby(*attribute.offset(:code)) if attribute[:code]
+
+        add_interpolations(*attribute.offset(0))
       end
     end
 
-    def hash_end?(line, start, stop, processed_source)
-      line[stop] == "}" && TemplateRubyFragment.valid?(line[start..stop], processed_source)
-    end
+    # Joins runs of lines ending in ` |` into one line, as HAML does. Blanks
+    # replace the pipes and line breaks, so offsets do not move.
+    module HamlMultiline
+      BLOCK_ARGUMENTS = /do\s*\|\s*[^|]*\s+\|\z/
 
-    def balanced_end(line, start)
-      steps = { line[start] => 1, GROUPS.fetch(line[start]) => -1 }
-      depth = 0
-      (start...line.length).find { |i| (depth += steps.fetch(line[i], 0)).zero? }
-    end
+      module_function
 
-    def output(line, start)
-      match = line.match(OUTPUT, start)
-      [match[:body], match.begin(:body)] if match
+      def join(source)
+        lines = source.lines
+        lines.zip(lines.drop(1)).map { |line, following| piped?(line) ? unpipe(line, piped?(following)) : line }.join
+      end
+
+      def piped?(line)
+        text = line.to_s.rstrip
+        text.end_with?(" |") && !text.match?(BLOCK_ARGUMENTS)
+      end
+
+      def unpipe(line, joined)
+        line.sub(/\|\s*\z/) { |tail| joined ? " " * tail.length : tail.tr("|", " ") }
+      end
     end
   end
 end
