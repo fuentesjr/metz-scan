@@ -404,3 +404,12 @@ View templates no longer scan clean when their only long chains sit in Ruby the 
 
 ## 2026-12-22T03:41Z log
 Independent review of the template reader found eight issues, all fixed before landing: Slim conditional comments and inline ruby filters are read, text after '%p =' and inline javascript is not, ERB 'when a, b' is read, Windows line endings no longer shift template positions or corrupt autocorrect, and fragments rewritten in order to parse are checked by Metz cops only, so autocorrect cannot touch them.
+
+## 2026-12-22T04:20Z log
+Dropped backlog: all-cops-template-artifacts
+Added: 2026-10-14T17:27Z
+Note: Under --all-cops, stock cops run on the Ruby extracted from a view template passed explicitly and report extraction artifacts, so scan exits 1 on clean templates. On main 9f1f1b1, an ERB view with two output tags gets Style/FrozenStringLiteralComment, Layout/InitialIndentation, Layout/TrailingWhitespace and Layout/TrailingEmptyLines for each tag, a Slim view with nothing extracted gets Lint/EmptyFile, and HAML `:ruby` and Slim `ruby:` filter bodies get the same kinds of artifacts plus Lint/UselessAssignment for a variable the template uses later. The cop accuracy fix extracts more HAML and Slim forms, which now show them too, and sends a filter body that is not valid Ruby through the control-line and do-block reduction (invalid templates only). Found 2026-10-14.
+Reason: Fixed: only Metz cops check templates, so stock cops no longer report extraction artifacts
+
+## 2026-12-22T04:20Z log
+View templates get Metz findings only (owner decision 2026-12-21): stock and custom cops skip .erb, .haml and .slim files in plain rubocop, its language server and --all-cops, so rubocop -A no longer rewrites tags into broken templates and --all-cops no longer fails clean templates on extraction artifacts. The mechanism is a prepend on RuboCop's private Cop::Team#roundup_relevant_cops that goes by path; if RuboCop renames that method, the template autocorrect tests fail. Rejected: a rubocop:disable all / enable Metz comment on each fragment, because -A then deleted templates' own Metz suppressions, --ignore-disable-comments crashed or wrote into the markup, and a template's own rubocop:enable brought stock cops back. Known limits, both as before: --disable-uncorrectable still adds todo comments for Metz findings, and another gem's extractor that hands RuboCop a different file name bypasses the rule.
