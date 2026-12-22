@@ -175,7 +175,8 @@ per-cop `Include` and `Exclude`), `Enabled: false` for `Metz/*` cops, the
 (`app/views` by default); they count toward the scorecard's `N/M files clean`.
 Default mode parses `.rubocop.yml` as plain YAML and rejects ERB before
 parsing. `--all-cops` runs the full RuboCop suite under the project config,
-with RuboCop's own file discovery, and needs the project's extension gems; it
+with RuboCop's own file discovery (templates still get only `Metz/*` findings),
+and needs the project's extension gems; it
 evaluates ERB and loads declared plugins, so use it only on repositories whose
 configuration you trust.
 

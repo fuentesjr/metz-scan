@@ -384,18 +384,37 @@ class CopMetzViewsDeepNavigationTest < Minitest::Test
     assert_only_user_chains_reported "slim", "p é\r\n\r\np = user.account.owner.email\r\n"
   end
 
-  def test_autocorrect_edits_only_the_ruby_in_a_template
-    assert_autocorrected "haml", "é\r\n%p= \"hello\"\r\n", "é\n%p= 'hello'\n"
-    assert_autocorrected "erb", "é\r\n<%= \"hello\" %>\r\n", "é\n<%= 'hello' %>\n"
+  # Stock cops judge whole Ruby files, so on a tag's Ruby they report, and with
+  # autocorrect rewrite, what is only the edge of the tag.
+  def test_autocorrect_leaves_templates_alone
+    {
+      "erb" => "<%= user.name %>\n<% if x == \"a\" %>\r\n<% end %>\n",
+      "haml" => "%p= user.name\n= [\"a\", |\n  user.email].join |\n:ruby\n  x = \"a\"\n",
+      "slim" => "p = user.name\nruby: x = \"a\"\n"
+    }.each { |ext, template| assert_unchanged_by_autocorrect ext, template }
   end
 
-  # Fragments that had to be rewritten to parse no longer match the template.
-  def test_autocorrect_leaves_rewritten_fragments_alone
-    ["= [user.name, |\n  user.email].join |\n", "%p{attrs, class: user.email} hi\n"].each do |template|
-      assert_autocorrected "haml", template, template
+  def test_autocorrect_keeps_directives_written_in_a_template
+    suppressed = "<% user.account.owner.email # rubocop:disable Metz/ViewsDeepNavigation\n%>\n"
+    assert_unchanged_by_autocorrect "erb", suppressed
+    assert_unchanged_by_autocorrect "erb", "<% # rubocop:enable Style/StringLiterals\nx = 'a'\n%>\n"
+    assert_unchanged_by_autocorrect "haml", "- x = 'a' # rubocop:disable Style/StringLiterals\n"
+  end
+
+  def test_ignoring_directives_does_not_let_autocorrect_into_templates
+    template = "#{'x' * 50}\n<%= user.name %>\n"
+    assert_unchanged_by_autocorrect "erb", template, "--ignore-disable-comments"
+  end
+
+  # The language server reads templates without our extractors.
+  def test_language_server_autocorrect_leaves_templates_alone
+    require "rubocop/lsp/stdin_runner"
+    runner = RuboCop::Lsp::StdinRunner.new(RuboCop::ConfigStore.new)
+    { "slim" => "p = user.name\n", "haml" => "Hello\n", "erb" => "<%= user.name %>\n" }.each do |ext, template|
+      runner.run(File.expand_path("app/views/show.#{ext}"), template, { cache: "false", autocorrect: true })
+
+      assert_equal [template, []], [runner.formatted_source, runner.offenses.map(&:cop_name)]
     end
-    when_values = "<% case x %>\n<% when \"a\", \"b\" %>\n<% end %>\n"
-    assert_autocorrected "erb", when_values, when_values
   end
 
   def test_erb_block_openers_do_not_crash_stock_layout_cops
@@ -494,14 +513,15 @@ class CopMetzViewsDeepNavigationTest < Minitest::Test
     assert_equal expected, template_offense_positions(template, ext)
   end
 
-  def assert_autocorrected(ext, template, expected)
+  def assert_unchanged_by_autocorrect(ext, template, *flags)
     Dir.mktmpdir do |dir|
       view = File.join(dir, "show.html.#{ext}")
       File.binwrite(view, template)
-      Open3.capture3("bundle", "exec", "rubocop", "--plugin", "rubocop-metz", "--cache", "false", "-A", "--only",
-                     "Style/StringLiterals,Layout/ExtraSpacing,Style/HashAsLastArrayItem", view, chdir: REPO_ROOT)
+      output, status = Open3.capture2e("bundle", "exec", "rubocop", "--plugin", "rubocop-metz", "--cache", "false",
+                                       "--autocorrect-all", *flags, view, chdir: REPO_ROOT)
 
-      assert_equal expected, File.binread(view).force_encoding("UTF-8").gsub("\r\n", "\n")
+      assert status.success?, output
+      assert_equal template, File.binread(view)
     end
   end
 

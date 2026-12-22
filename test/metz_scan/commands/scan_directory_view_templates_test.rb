@@ -60,6 +60,15 @@ module MetzScan
         end
       end
 
+      def test_all_cops_reports_only_metz_findings_in_templates
+        clean = "app/views/users/index.html.slim"
+        with_project(ERB_PATH => ERB_TEMPLATE, clean => "p Hello\n") do |dir|
+          result = scan_subprocess(dir, ERB_PATH, clean, "--all-cops", "--format", "json")
+
+          assert_reports_only_deep_navigation(result, ERB_PATH)
+        end
+      end
+
       def test_a_directory_scan_still_applies_the_project_exclude_to_view_templates
         with_one_excluded_template do |dir|
           result = scan_subprocess(dir, ".", "--format", "json")

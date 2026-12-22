@@ -258,7 +258,9 @@ In default mode, a directory scan checks Ruby files plus `.erb`, `.haml`, and
 or widened or replaced via `Metz/ViewsDeepNavigation: Include`, such as
 `app/components/**/*.erb`); non-view templates outside that scope, such as
 generator or config templates, are skipped. Template files passed explicitly are
-checked in every mode.
+checked in every mode. Templates get `Metz/*` findings only: stock and custom cops
+skip them, even under `--all-cops` or plain `rubocop`, because their autocorrect
+would break the template.
 `--all-cops` uses RuboCop's own file discovery.
 
 In default mode, `scan` reports stock Metz opinion on your project: it honors

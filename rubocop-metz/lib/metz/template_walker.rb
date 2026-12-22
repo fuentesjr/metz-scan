@@ -18,8 +18,7 @@ module Metz
     def initialize(processed_source)
       @processed_source = processed_source
       # Offsets count from the buffer, where RuboCop has normalized line endings.
-      @template = processed_source.buffer.source
-      @source = @template
+      @source = processed_source.buffer.source
       @position = 0
       @snippets = []
     end
@@ -45,8 +44,7 @@ module Metz
     end
 
     def add_ruby(start, stop, body: @source[start...stop])
-      header = @template[start, body.length] == body ? "" : TemplateRubyFragment::METZ_ONLY
-      snippet = TemplateRubyFragment.snippet(body, start, @processed_source, header:)
+      snippet = TemplateRubyFragment.snippet(body, start, @processed_source)
       @snippets << snippet if snippet
       snippet
     end
@@ -96,7 +94,7 @@ module Metz
       inline = !skip(/\G[ \t]*\n/)
       start = @position
       inline ? skip_block(indent) : skip_nested(indent)
-      add_ruby(start, @position, body: @template[start...@position])
+      add_ruby(start, @position, body: @processed_source.buffer.source[start...@position])
     end
   end
 end
