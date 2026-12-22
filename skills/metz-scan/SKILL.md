@@ -161,7 +161,8 @@ same reason recurs, ask the human whether to add a per-cop `Exclude`.
   the intended project (nested engines or dummy apps are expected).
 - Suppressed findings do not count toward `offense_count` or the exit status.
 - `Lint/Syntax` means RuboCop could not parse the file at its detected Ruby
-  version; set `AllCops: TargetRubyVersion` or fix the syntax.
+  version, so its rules went unchecked and it does not count as clean; set
+  `AllCops: TargetRubyVersion` or fix the syntax.
 
 ## Scope
 

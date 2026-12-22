@@ -83,6 +83,14 @@ module MetzScan
         assert_equal fixture("no_files_text_summary.txt"), @stdout.string
       end
 
+      def test_unparseable_file_is_not_clean
+        write_report(report(3, [file("ok.rb", []), file("broken.rb", %w[Lint/Syntax]),
+                                file("style.rb", %w[Style/StringLiterals])]))
+
+        refute_equal 0, run_report
+        assert_includes @stdout.string, "Metz compliance: 67% (2/3 files clean)"
+      end
+
       def test_text_summary_sorts_rollups_and_limits_worst_files
         write_report(report(8, SORTED_SCORECARD_ROWS.map { |path, cop_names| file(path, cop_names) }))
 
@@ -168,7 +176,21 @@ module MetzScan
         assert_equal expected_offenses_by_cop, summary.fetch("offenses_by_cop")
       end
 
+      def test_scan_does_not_count_an_unparseable_file_as_clean
+        write_unparseable_project
+
+        assert_equal 1, Scan.run([@tmpdir, "--format", "json"], stdout: @stdout, stderr: @stderr)
+        summary = JSON.parse(@stdout.string).fetch("summary")
+        assert_equal({ "inspected_file_count" => 2, "clean_file_count" => 1, "files_with_offenses" => 1 },
+                     summary.slice("inspected_file_count", "clean_file_count", "files_with_offenses"))
+      end
+
       private
+
+      def write_unparseable_project
+        File.write(File.join(@tmpdir, "ok.rb"), "# frozen_string_literal: true\n")
+        File.write(File.join(@tmpdir, "broken.rb"), "def broken(\n  1 +\n")
+      end
 
       def scan_violating(*extra_args)
         File.write(File.join(@tmpdir, "sample.rb"), VIOLATING_FIXTURE)
