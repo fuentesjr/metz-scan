@@ -42,8 +42,8 @@ Most offenses:
 ```
 
 The compliance percentage is the share of inspected files with no `Metz/*`
-rule offenses; advisory `MetzProject/*` project-analyzer findings never count
-against it.
+rule offenses and no `Lint/Syntax` error; advisory `MetzProject/*`
+project-analyzer findings never count against it.
 
 The repo contains two gems:
 
@@ -137,10 +137,12 @@ format, or a report file that is not a JSON report from `scan --format json` or
 `rubocop --format json`) in any subcommand.
 
 Text `scan` output ends with a `Summary` scorecard. The compliance percentage
-is the share of inspected files with no `Metz/*` rule offenses; advisory
-`MetzProject/*` project-analyzer findings do not make a file unclean. The same
-summary also reports total offenses across cops, per-cop counts, and the five
-files with the most reported offenses. Clean scans print `No offenses found.`
+is the share of inspected files with no `Metz/*` rule offenses. A file RuboCop
+cannot parse (`Lint/Syntax`) is not clean either, because its rules were never
+checked. Advisory `MetzProject/*` project-analyzer findings do not make a file
+unclean. The same summary also reports total offenses across cops, per-cop
+counts, and the five files with the most reported offenses. Clean scans print
+`No offenses found.`
 View templates a directory scan checks count as inspected files, so they
 appear in the `N/M files clean` count.
 
@@ -193,7 +195,9 @@ bundle exec metz-scan scan . --format gh-annotations
 `--format json` adds an additive `summary` object to the report —
 `clean_file_count`, `files_with_offenses`, and `offenses_by_cop` (a cop → count
 map) alongside the existing fields — so tools can consume the compliance
-scorecard without parsing the text output.
+scorecard without parsing the text output. `files_with_offenses` counts the
+files that are not clean, so stock findings under `--all-cops` other than
+`Lint/Syntax` do not add to it.
 
 Guidance lives once per cop in a top-level `guidance` object keyed by
 `cop_name`: one entry for each cop with an offense in `files`, holding

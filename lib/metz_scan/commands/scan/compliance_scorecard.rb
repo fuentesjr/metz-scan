@@ -5,6 +5,7 @@ module MetzScan
     class Scan
       class ComplianceScorecard
         RULE_COP_PREFIX = "Metz/"
+        SYNTAX_COP_NAME = "Lint/Syntax"
         TOP_FILE_LIMIT = 5
 
         def self.add_to_summary!(parsed) = new(parsed).add_to_summary!
@@ -17,7 +18,7 @@ module MetzScan
 
         def record_file_counts!
           writable_summary["clean_file_count"] = computed_clean_file_count
-          writable_summary["files_with_offenses"] = files_with_rule_offenses
+          writable_summary["files_with_offenses"] = unclean_file_count
           parsed
         end
 
@@ -59,12 +60,15 @@ module MetzScan
 
         def clean_file_count = summary.fetch("clean_file_count") { computed_clean_file_count }.to_i
 
-        def computed_clean_file_count = inspected_file_count - files_with_rule_offenses
+        def computed_clean_file_count = inspected_file_count - unclean_file_count
 
-        def files_with_rule_offenses = files.count { |file| rule_offenses?(file) }
+        def unclean_file_count = files.count { |file| unclean?(file) }
 
-        def rule_offenses?(file)
-          Array(file["offenses"]).any? { |offense| offense.fetch("cop_name").start_with?(RULE_COP_PREFIX) }
+        def unclean?(file)
+          Array(file["offenses"]).any? do |offense|
+            cop_name = offense.fetch("cop_name")
+            cop_name.start_with?(RULE_COP_PREFIX) || cop_name == SYNTAX_COP_NAME
+          end
         end
 
         def offense_total_line

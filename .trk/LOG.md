@@ -395,3 +395,6 @@ Release prep for v0.10.0 (minor): bumped both gem versions, Gemfile.lock, the re
 
 ## 2026-12-22T00:31Z log
 v0.10.0 published: tag v0.10.0 at 27a44a9 (PR #156 merge, green main run 50934588886); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.10.0 PASS, and a fresh consumer of the published gems shows the #155 cop changes; owner pushed both gems to rubygems.org in the same order (0.10.0 confirmed via rubygems.org API, checksums match the GitHub Packages builds).
+
+## 2026-12-22T00:37Z log
+Scan summary no longer counts unparseable files as clean: a file with a Lint/Syntax offense is left out of clean_file_count and Metz compliance and counted in files_with_offenses, in text, JSON, --baseline, and report on raw RuboCop JSON. Reports saved by earlier versions keep their recorded counts. Exit statuses are unchanged. README and skills/metz-scan/SKILL.md define the metric accordingly.
