@@ -154,6 +154,9 @@ same reason recurs, ask the human whether to add a per-cop `Exclude`.
   an internal `metz-scan` error, or no files scanned. It wins over findings and leaves stdout without a report:
   read stderr, fix the cause, rerun. Neither is a finding.
 - Stdout holds the report; stderr holds `metz-scan: note:` lines and errors.
+- A `could not read the Ruby at N places in view templates` note means that
+  Ruby went unchecked, even on exit `0`. Put each statement in its own tag or
+  on its own line, then rerun.
   A note about `.rubocop` or `RUBOCOP_OPTS` means those RuboCop CLI flags
   were ignored (use `.rubocop.yml`); a note about an uninstalled `inherit_gem`
   means that gem's `Exclude` was skipped (do not install it). If path-scoped

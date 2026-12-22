@@ -12,6 +12,10 @@ module Metz
     LOOP = /\A\s*for\b.+?\bin\b\s*(?<expr>.*?)(?:\s+do)?\s*\z/m
     BLOCK = /\A\s*(?<expr>.*?)\s*(?:\bdo\b|\{)(?:\s*\|[^|]*\|)?\s*\z/m
     OPENERS = [CONDITION, LOOP, BLOCK].freeze
+    # Keywords and braces that close or divide a construct opened elsewhere.
+    CLOSERS = /\A(?:[\s;]|#.*|(?:end|else|begin|ensure)\b|[})\]])*/
+    CLAUSES = { /\Arescue\b/ => "begin", /\Ain\b/ => "case 0" }.freeze
+    EXECUTABLE = %i[send csend if_guard unless_guard].freeze
     VALUES = /\A\s*when\b\s*(?<expr>.*?)(?:\s+then)?\s*\z/m
 
     module_function
@@ -20,6 +24,22 @@ module Metz
       return if body.strip.empty?
 
       fragment(body, body_offset, processed_source) || reduced(body, body_offset, processed_source)
+    end
+
+    # Whether an unread fragment holds nothing to check: only closers, or a
+    # `rescue` or `in` clause without a guard, a body or a method call.
+    def structure?(body, processed_source)
+      rest = body.sub(CLOSERS, "")
+      rest.empty? || inert_clause?(rest, processed_source)
+    end
+
+    def inert_clause?(code, processed_source)
+      _, opener = CLAUSES.find { |keyword, _| code.match?(keyword) }
+      return false unless opener
+
+      clause = parse("#{opener}\n#{code}\nend", processed_source)
+      clause.valid_syntax? && clause.ast.each_node(*EXECUTABLE).none? &&
+        clause.ast.each_node(:resbody, :in_pattern).all? { |branch| branch.body.nil? }
     end
 
     def reduced(body, body_offset, processed_source)
