@@ -398,3 +398,9 @@ v0.10.0 published: tag v0.10.0 at 27a44a9 (PR #156 merge, green main run 5093458
 
 ## 2026-12-22T00:37Z log
 Scan summary no longer counts unparseable files as clean: a file with a Lint/Syntax offense is left out of clean_file_count and Metz compliance and counted in files_with_offenses, in text, JSON, --baseline, and report on raw RuboCop JSON. Reports saved by earlier versions keep their recorded counts. Exit statuses are unchanged. README and skills/metz-scan/SKILL.md define the metric accordingly.
+
+## 2026-12-22T03:32Z log
+View templates no longer scan clean when their only long chains sit in Ruby the extractors dropped. ERB for loops, brace blocks and 'end if' tags, HAML interpolation, attributes and multi-line script, and Slim nested tags, splats, quoted interpolation and continued script are now read; HAML and Slim share a TemplateWalker. All nine recorded reproductions exit 1 (0 before). Against the real compilers: HAML, 980 real templates, missed chains 124 to 0; Slim, the gem's own test templates, no source chain missed. Ruby under HAML/Slim comments and Slim plain text is no longer reported. Known limit: 25 unusual ERB tags across 3,000 real templates are still dropped, mostly several statements ending in an opener, or a block opened inside parentheses. Dropped fragments are still silent; reporting them is an open owner decision.
+
+## 2026-12-22T03:41Z log
+Independent review of the template reader found eight issues, all fixed before landing: Slim conditional comments and inline ruby filters are read, text after '%p =' and inline javascript is not, ERB 'when a, b' is read, Windows line endings no longer shift template positions or corrupt autocorrect, and fragments rewritten in order to parse are checked by Metz cops only, so autocorrect cannot touch them.

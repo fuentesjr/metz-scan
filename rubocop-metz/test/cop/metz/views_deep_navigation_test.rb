@@ -241,6 +241,163 @@ class CopMetzViewsDeepNavigationTest < Minitest::Test
                  template_offense_positions(template, "slim")
   end
 
+  def test_erb_openers_that_need_a_closing_tag_are_checked
+    assert_only_user_chains_reported("erb", <<~ERB)
+      <% for item in user.account.owner.items %>
+      <% for key, item in user.account.owner.pairs do %>
+      <%= user.account.owner.items.map { |i| %>
+      <%= user.account.owner.items.map { %>
+      <% while user.account.owner.active? do %>
+      <% when user.account.owner.role %>
+      <% end if user.account.owner.active? %>
+      <%# for item in skip.account.owner.items %>
+      <% } %>
+    ERB
+  end
+
+  def test_haml_interpolation_is_checked
+    assert_only_user_chains_reported("haml", <<~'HAML')
+      %p Hello #{user.account.owner.email} and #{ user.account.owner.name }
+      Plain #{user.account.owner.items.map { |i| "#{i}" }} text
+      == Text #{user.account.owner.email}
+      %p!= "#{user.account.owner.email}"
+      / Comment #{user.account.owner.email}
+      :javascript
+        go("#{user.account.owner.email}");
+      %p \#{skip.account.owner.email}
+      -# Hidden #{skip.account.owner.email}
+
+        = skip.account.owner.email
+
+      \= skip.account.owner.email
+      = user.account.owner.email
+    HAML
+  end
+
+  def test_haml_attributes_are_checked
+    assert_only_user_chains_reported("haml", <<~'HAML')
+      %a(href=user.account.owner.url) hi
+      %a(title=")")= user.account.owner.url
+      %a(title="skip.account.owner.url" href="/x/#{user.account.owner.url}"
+        rel="#{user.account.owner.rel}") hi
+      %p{ class: user.account.owner.role,
+        title: "}" }= user.account.owner.email
+      %p{ attrs, class: user.account.owner.role } hi
+      %p[user.account.owner.profile] hi
+      .md:flex= user.account.owner.email
+      %p (see #{user.account.owner.email}
+    HAML
+  end
+
+  def test_haml_script_across_lines_is_checked
+    assert_only_user_chains_reported("haml", <<~HAML)
+      = link_to user.account.owner.email,
+        user.account.owner.url
+      = [user.account.owner.email, |
+        user.account.owner.url].join |
+      - for item in user.account.owner.items
+        = item
+      - user.account.owner.items.each do | item |
+        = item
+    HAML
+  end
+
+  def test_slim_nested_tags_and_attributes_are_checked
+    assert_only_user_chains_reported("slim", <<~'SLIM')
+      li: a href=user.account.owner.url = user.account.owner.email
+      ul: li.item: a Hello #{user.account.owner.email}
+      a*{ href: user.account.owner.url } hi
+      a *user.account.owner.attrs hi
+      *user.account.owner.attrs
+      a href="/x/#{user.account.owner.url}" title="skip.account.owner.url" hi
+      a href = user.account.owner.url hi
+      a[href=user.account.owner.url
+        title=user.account.owner.name] hi
+      a.w-1/2.md:flex data-x="{ "a": 1 }" href=link_to(1, user.account.owner.url) hi
+      p title="é" = user.account.owner.email
+    SLIM
+  end
+
+  def test_slim_text_is_checked_only_inside_interpolation
+    assert_only_user_chains_reported("slim", <<~'SLIM')
+      p Hello #{user.account.owner.email}
+        = skip.account.owner.email
+      | Hello #{user.account.owner.email}
+        - skip.account.owner.email #{{user.account.owner.html}}
+      <b title="#{user.account.owner.email}">
+      /! Shown #{user.account.owner.email}
+      / Hidden #{skip.account.owner.email}
+
+        = skip.account.owner.email
+
+      p \#{skip.account.owner.email}
+      javascript:
+        go("#{user.account.owner.email}");
+      scss:
+        a { b: #{skip.account.owner.email} }
+      = user.account.owner.email
+    SLIM
+  end
+
+  def test_slim_script_across_lines_is_checked
+    assert_only_user_chains_reported("slim", <<~'SLIM')
+      = link_to user.account.owner.email,
+        user.account.owner.url
+      p = user.account.owner.email + \
+        user.account.owner.url
+      - for item in user.account.owner.items
+        = item
+    SLIM
+  end
+
+  def test_erb_when_with_several_values_is_checked
+    assert_only_user_chains_reported "erb", <<~ERB
+      <% case status %>
+      <% when user.account.owner.role, *user.account.owner.roles then %>
+      <% end %>
+    ERB
+  end
+
+  def test_haml_script_mark_after_a_space_is_text
+    assert_only_user_chains_reported "haml", <<~HAML
+      %p = skip.account.owner.email
+      %p{ title: 1 } != skip.account.owner.email
+      .note= user.account.owner.email
+    HAML
+  end
+
+  def test_slim_conditional_comments_and_inline_filters_are_checked
+    assert_only_user_chains_reported "slim", <<~SLIM
+      /[if IE]
+        = user.account.owner.email
+      ruby: user.account.owner.name
+      javascript:foo
+        = skip.account.owner.email
+      javascript:a=skip.account.owner.email
+      p = user.account.owner.email
+    SLIM
+  end
+
+  def test_windows_line_endings_do_not_shift_positions
+    assert_only_user_chains_reported "erb", "é\r\n\r\n<p><%= user.account.owner.email %></p>\r\n"
+    assert_only_user_chains_reported "haml", "é\r\n\r\n%p= user.account.owner.email\r\n"
+    assert_only_user_chains_reported "slim", "p é\r\n\r\np = user.account.owner.email\r\n"
+  end
+
+  def test_autocorrect_edits_only_the_ruby_in_a_template
+    assert_autocorrected "haml", "é\r\n%p= \"hello\"\r\n", "é\n%p= 'hello'\n"
+    assert_autocorrected "erb", "é\r\n<%= \"hello\" %>\r\n", "é\n<%= 'hello' %>\n"
+  end
+
+  # Fragments that had to be rewritten to parse no longer match the template.
+  def test_autocorrect_leaves_rewritten_fragments_alone
+    ["= [user.name, |\n  user.email].join |\n", "%p{attrs, class: user.email} hi\n"].each do |template|
+      assert_autocorrected "haml", template, template
+    end
+    when_values = "<% case x %>\n<% when \"a\", \"b\" %>\n<% end %>\n"
+    assert_autocorrected "erb", when_values, when_values
+  end
+
   def test_erb_block_openers_do_not_crash_stock_layout_cops
     form = "<p>\n  <%= form_with(model: user) do |f| %>\n  <% end %>\n</p>\n"
     each = "<ul>\n  <% items.each do |i| %>\n  <% end %>\n</ul>\n"
@@ -328,11 +485,31 @@ class CopMetzViewsDeepNavigationTest < Minitest::Test
       .count { |o| o["cop_name"] == "Metz/ViewsDeepNavigation" }
   end
 
+  # Chains on `user` must be reported where they stand; chains on `skip` must not be.
+  def assert_only_user_chains_reported(ext, template)
+    expected = template.lines.each.with_index(1).flat_map do |line, number|
+      line.to_enum(:scan, "user.account").map { [number, Regexp.last_match.begin(0) + 1] }
+    end
+
+    assert_equal expected, template_offense_positions(template, ext)
+  end
+
+  def assert_autocorrected(ext, template, expected)
+    Dir.mktmpdir do |dir|
+      view = File.join(dir, "show.html.#{ext}")
+      File.binwrite(view, template)
+      Open3.capture3("bundle", "exec", "rubocop", "--plugin", "rubocop-metz", "--cache", "false", "-A", "--only",
+                     "Style/StringLiterals,Layout/ExtraSpacing,Style/HashAsLastArrayItem", view, chdir: REPO_ROOT)
+
+      assert_equal expected, File.binread(view).force_encoding("UTF-8").gsub("\r\n", "\n")
+    end
+  end
+
   def template_offense_positions(template, ext)
     Dir.mktmpdir do |dir|
       view = File.join(dir, "app/views/x/show.html.#{ext}")
       FileUtils.mkdir_p(File.dirname(view))
-      File.write(view, template)
+      File.binwrite(view, template)
       cmd = ["bundle", "exec", "rubocop", "--plugin", "rubocop-metz", "--cache", "false",
              "--only", "Metz/ViewsDeepNavigation", "--format", "json", view]
       rubocop_offenses(cmd).map { |o| o["location"].values_at("start_line", "start_column") }.sort
@@ -344,7 +521,7 @@ class CopMetzViewsDeepNavigationTest < Minitest::Test
       views = templates.map do |name, template|
         File.join(dir, "app/views/x", name).tap do |view|
           FileUtils.mkdir_p(File.dirname(view))
-          File.write(view, template)
+          File.binwrite(view, template)
         end
       end
       Open3.capture3("bundle", "exec", "rubocop", "--plugin", "rubocop-metz", "--cache", "false",

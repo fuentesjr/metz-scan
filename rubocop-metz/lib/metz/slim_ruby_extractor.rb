@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-require "strscan"
+require_relative "slim_attributes"
 require_relative "template_ruby_extractor"
+require_relative "template_walker"
 
 module Metz
   # Ruby extractor for Slim view templates. Mirrors `Metz::ErbRubyExtractor`:
@@ -14,25 +15,22 @@ module Metz
   #                           (`p = expr`, `a.link[href=url] == expr`)
   #   * `- stmt`            - control code, including control openers
   #                           (`- if cond`, `- items.each do |item|`)
-  #   * `title=expr`        - unquoted Ruby attribute values, bare
+  #   * `title=expr`        - unquoted attribute values, bare
   #                           (`p title=expr`) or wrapped (`a[href=expr]`)
-  #   * `ruby:` filter      - indented block of plain Ruby
+  #   * `*expr`             - splat attributes
+  #   * `#{expr}`           - in quoted attribute values, text, `/!` comments,
+  #                           and other filters' bodies
+  #   * `ruby:` filter      - plain Ruby, inline or as an indented block
   #
-  # Quoted attribute values, text, comments, and other filters' bodies
-  # (`javascript:`, `css:`, `markdown:`, ...) are not extracted, nor are
-  # inline nested tags (`li: a href=expr`) or splat attributes (`*hash`).
-  # Every `.slim` file is extracted; each cop's own scope decides which
-  # files it checks.
-  # Each fragment is handed to RuboCop as its own `ProcessedSource` whose
-  # offset points at the fragment's column in the original template;
-  # fragments that are not valid Ruby on their own are skipped.
+  # Nested tags (`li: a href=expr`) are read like tags on their own line.
+  # Script continues over lines that end in `,` or `\`. The lines
+  # nested under a `/[if IE]` comment are read as usual; other `/` comments, plain
+  # text, and the bodies of filters that Slim does not interpolate
+  # (`UNINTERPOLATED`) are skipped. Every `.slim` file is extracted; each cop's
+  # own scope decides which files it checks. Fragments that are not valid Ruby
+  # on their own are skipped.
   module SlimRubyExtractor
     extend TemplateRubyExtractor
-
-    CONTROL_LINE = /\A[ \t]*-[ \t]*(?<body>.*)$/
-    TAG          = /[ \t]*(?:[a-zA-Z][\w:-]*(?:[.#][\w-]+)*|(?:[.#][\w-]+)+)/
-    OUTPUT       = /\G[ \t]*==?[<>']*[ \t]*(?<body>.*)$/
-    FILTER_LINE  = /\A(?<indent>[ \t]*)(?<name>\w+):[ \t]*$/
 
     module_function
 
@@ -40,70 +38,65 @@ module Metz
       File.extname(path.to_s) == ".slim"
     end
 
-    def line_fragments(line, processed_source)
-      control = line.match(CONTROL_LINE)
-      return [[control[:body], control.begin(:body)]] if control
-
-      scanner = StringScanner.new(line.chomp)
-      attributes = scanner.skip(TAG) ? Attributes.new(scanner, processed_source).fragments : []
-      [*attributes, output(scanner)].compact
-    end
-
-    def output(scanner)
-      match = scanner.string.match(OUTPUT, scanner.pos)
-      [match[:body], match.begin(:body)] if match
-    end
-
-    # Scans the attributes after a Slim tag, leaving the scanner just past
-    # them. Like Slim itself, an unquoted value runs to the first space or
-    # closing bracket outside nested brackets; the shortest such prefix that
-    # parses as Ruby is taken as the value.
-    class Attributes
-      WRAPPERS = { "[" => "]", "(" => ")", "{" => "}" }.freeze
-      UNWRAPPED_NAME = /[ \t]+[\w:@-]+==?/
-      WRAPPED_NAME = /[ \t]*[\w:@-]+[ \t]*==?[ \t]*/
-      BOOLEANS = /(?:[ \t]*[\w:@-]+(?=[ \t\])}]))*/
-      QUOTED = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/
-
-      def initialize(scanner, processed_source)
-        @scanner = scanner
-        @processed_source = processed_source
-        @close = WRAPPERS[scanner.peek(1)]
-        scanner.getch if @close
-      end
-
-      def fragments
-        found = []
-        found << value while attribute_name?
-        @scanner.skip(/[ \t]*#{Regexp.escape(@close)}/) if @close
-        found.compact
-      end
+    # Reads Slim one line at a time.
+    class Walker < TemplateWalker
+      # `/[if IE]` wraps ordinary template lines.
+      COMMENT = %r{\G/(?!!|\[.*\][ \t]*$)}
+      TEXT = %r{\G(?:[|']|/!)}
+      SCRIPT = /\G(?:-|==?[<>']*)[ \t]*/
+      OUTPUT = /\G[ \t]*==?[<>']*[ \t]*/
+      ENGINES = /asciidoc|markdown|textile|rdoc|coffee|less|sass|scss|javascript|css|ruby/
+      FILTER = /\G(?<name>\w+(?=:[ \t]*$)|#{ENGINES}(?=[ \t]*:|[ \t\[({].*=.*:[ \t]*$))/
+      UNINTERPOLATED = %w[coffee less sass scss].freeze
+      SHORTCUTS = %r{(?:[.#]+(?:[\p{Word}-]|/\d+|:[\w-]+)*)}
+      TAG = /\G(?:\p{Word}(?:[\p{Word}:-]*\p{Word})?#{SHORTCUTS}*|#{SHORTCUTS}+|(?=\*\S))[<>']*/
+      EXPANSION = /\G[ \t]*:[ \t]*/
+      CONTINUED = /[,\\][ \t]*\z/
 
       private
 
-      def attribute_name?
-        @scanner.skip(BOOLEANS) if @close
-        @scanner.skip(@close ? WRAPPED_NAME : UNWRAPPED_NAME)
+      def visit_line
+        indent = skip(/\G[ \t]*/)[0]
+        return skip_block(indent) if skip(COMMENT)
+        return add_text(indent:) if skip(TEXT)
+        return add_script(CONTINUED) if skip(SCRIPT)
+
+        visit_tag(indent)
       end
 
-      def value
-        return if @scanner.skip(QUOTED)
+      def visit_tag(indent)
+        filter = skip(FILTER)
+        return visit_filter(filter[:name], indent) if filter
+        return add_text unless skip(TAG)
 
-        start = @scanner.pos
-        stop = value_end(start)
-        @scanner.pos = stop || @scanner.string.length
-        [@scanner.string[start...stop], start] if stop
+        visit_attributes
+        skip(EXPANSION) ? visit_tag(indent) : visit_content(indent)
       end
 
-      def value_end(start)
-        string = @scanner.string
-        ((start + 1)..string.length).find do |stop|
-          delimiter?(string[stop]) && TemplateRubyFragment.valid?(string[start...stop], @processed_source)
-        end
+      def visit_filter(name, indent)
+        visit_attributes unless skip(/\G[ \t]*:[ \t]*/)
+        return add_ruby_block(indent) if name == "ruby"
+
+        UNINTERPOLATED.include?(name) ? skip_block(indent) : add_text(indent:)
       end
 
-      def delimiter?(char)
-        char.nil? || char.match?(@close ? /[ \t\])}]/ : /[ \t]/)
+      # Lines nested under a tag's own text are text too.
+      def visit_content(indent)
+        return add_script(CONTINUED) if skip(OUTPUT)
+
+        add_text(indent:) unless @source.match?(/\G\s*$/, @position)
+      end
+
+      def visit_attributes
+        attributes = SlimAttributes.new(@source, @position)
+        attributes.code.each { |range| add_ruby(*range) }
+        attributes.quoted.each { |range| add_interpolations(*range) }
+        @position = attributes.stop
+      end
+
+      # `#{{expr}}` is Slim's unescaped interpolation.
+      def add_interpolation(start, stop)
+        super || (@source[start] == "{" && super(start + 1, stop - 1))
       end
     end
   end

@@ -16,8 +16,9 @@ module Metz
   # to every offense location, so reported line / column numbers point at
   # the original `.erb` file -- not the synthetic snippet.
   #
-  # Control-flow openers such as `<% if ... %>` and block openers such as
-  # `<%= form_with(...) do |f| %>` are reduced to their expression (see
+  # Control-flow openers such as `<% if ... %>` or `<% for x in ... %>` and
+  # block openers such as `<%= form_with(...) do |f| %>` or
+  # `<%= items.map { |i| %>` are reduced to their expression (see
   # `Metz::TemplateRubyFragment`). ERB comments (`<%# ... %>`) and escaped
   # tags (`<%%= ... %>`) are skipped.
   module ErbRubyExtractor
@@ -47,13 +48,13 @@ module Metz
     end
 
     def extract_snippets(processed_source)
-      enumerate_matches(processed_source.raw_source).filter_map do |match|
+      enumerate_matches(processed_source.buffer.source).filter_map do |match|
         snippet_for(match, processed_source)
       end
     end
 
-    def enumerate_matches(raw, pos: 0, matches: [])
-      while (match = raw.match(ERB_TAG, pos))
+    def enumerate_matches(source, pos: 0, matches: [])
+      while (match = source.match(ERB_TAG, pos))
         matches << match
         pos = match.end(0)
       end
