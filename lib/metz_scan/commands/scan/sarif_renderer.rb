@@ -43,7 +43,7 @@ module MetzScan
         end
 
         def result_for(offense)
-          base_result(offense).tap { |result| add_project_analyzer_properties(result, offense) }
+          base_result(offense).tap { |result| add_properties(result, offense) }
         end
 
         def base_result(offense)
@@ -53,10 +53,9 @@ module MetzScan
             "partialFingerprints" => partial_fingerprints_for(offense) }
         end
 
-        def add_project_analyzer_properties(result, offense)
-          return unless offense[:project_analyzer]
-
-          result["properties"] = { "project_analyzer" => offense[:project_analyzer] }
+        def add_properties(result, offense)
+          properties = offense.slice(:project_analyzer, :baseline_status, :baseline_growth).compact
+          result["properties"] = properties.transform_keys(&:to_s) unless properties.empty?
         end
 
         def reporting_descriptors

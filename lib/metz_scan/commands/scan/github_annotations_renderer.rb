@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "baseline_label"
 require_relative "offense_extractor"
 require_relative "project_analyzer_triage_formatter"
 
@@ -39,7 +40,8 @@ module MetzScan
         end
 
         def message_for(offense)
-          [offense[:message], ProjectAnalyzerTriageFormatter.line(offense[:project_analyzer])].compact.join("\n")
+          [BaselineLabel.prefix(offense), ProjectAnalyzerTriageFormatter.line(offense[:project_analyzer])]
+            .compact.join("\n")
         end
 
         def escape_property(value)

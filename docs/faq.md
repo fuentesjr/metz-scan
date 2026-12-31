@@ -8,6 +8,8 @@ No. `metz-scan` uses RuboCop under the hood and adds a small set of design-orien
 
 No. Treat them as pressure gauges, not laws. Short methods, narrow parameter lists, small classes, and limited object-graph traversal are useful signals that code may be hard to change, but there are legitimate exceptions.
 
+Keyword arguments count toward the parameter limit, required ones included, as they do in RuboCop's own `Metrics/ParameterLists`. Naming arguments makes a call easier to read, but the method still depends on as many separate inputs.
+
 The goal is not to make every method five lines forever. The goal is to notice when code is hiding multiple responsibilities or forcing callers to know too much about another object.
 
 ## Are the line-count limits arbitrary?

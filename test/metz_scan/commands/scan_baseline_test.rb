@@ -6,6 +6,7 @@ require "minitest/autorun"
 require "stringio"
 require "tmpdir"
 
+require "metz_scan/commands/report"
 require "metz_scan/commands/scan"
 
 module MetzScan
@@ -287,6 +288,235 @@ module MetzScan
         assert_clean_delta(report, 0)
         expected = [File.join(@project_dir, path), cop, suppressed_by, reason]
         assert_equal [expected], suppression_keys(report)
+      end
+    end
+
+    class ScanBaselineOutputTest < Minitest::Test
+      include ScanBaselineSupport
+
+      GROWN = "Metz/MethodsTooLong: Method `growing` has too many lines. [9/5]"
+      NEW_METHOD = "Metz/MethodsTooLong: Method `brand_new` has too many lines. [6/5]"
+      GROWTH = { "from" => 7, "to" => 9 }.freeze
+      DELTA_KEYS = %w[baseline_status baseline_growth].freeze
+
+      def test_clean_scan_without_baseline_keeps_its_closing_line
+        write_source("sample.rb", ADDED)
+        assert_equal 0, scan
+        assert_equal "No offenses found.", @stdout.string.lines.last.chomp
+      end
+
+      def test_unchanged_scan_closes_with_no_new_or_grown_offenses
+        unchanged_method
+        assert_equal 0, scan(*BASELINE)
+        assert_empty_delta_text(@stdout.string)
+      end
+
+      def test_saved_empty_delta_closes_with_no_new_or_grown_offenses
+        unchanged_method
+        assert_empty_delta_text(render_saved(scan_delta_json(exit_code: 0), exit_code: 0))
+      end
+
+      def test_text_labels_each_delta_after_its_location
+        changed_methods
+        assert_equal 1, scan(*BASELINE)
+        assert_method_lines(@stdout.string, "[grew from 7 to 9] ", "[new] ")
+      end
+
+      def test_saved_delta_labels_each_change_like_a_live_scan
+        changed_methods
+        assert_method_lines(render_saved(scan_delta_json(exit_code: 1)), "[grew from 7 to 9] ", "[new] ")
+      end
+
+      def test_saved_annotations_start_each_message_with_its_delta_label
+        changed_methods
+        output = render_saved(scan_delta_json(exit_code: 1), format: "gh-annotations")
+        assert_annotation(1, "[grew from 7 to 9] #{GROWN}", output)
+        assert_annotation(12, "[new] #{NEW_METHOD}", output)
+      end
+
+      def test_older_saved_delta_labels_growth_without_numbers
+        changed_methods
+        report = scan_delta_json(exit_code: 1)
+        offenses(report).each { |offense| offense.delete("baseline_growth") }
+        assert_method_lines(render_saved(report), "[grew] ", "[new] ")
+      end
+
+      def test_text_and_annotations_without_baseline_leave_messages_unlabelled
+        write_methods
+        assert_equal 1, scan
+        assert_method_lines(@stdout.string, "", "")
+        assert_annotations([], "", "")
+      end
+
+      def test_annotations_start_each_message_with_its_delta_label
+        changed_methods
+        assert_annotations(BASELINE, "[grew from 7 to 9] ", "[new] ")
+      end
+
+      def test_json_keeps_messages_and_adds_integer_growth_only_to_grown_methods
+        changed_methods
+        findings = offenses(scan_delta_json(exit_code: 1))
+        assert_equal [GROWN, NEW_METHOD].sort, findings.map { |item| item.fetch("message") }.sort
+        by_message = findings.to_h { |item| [item.fetch("message"), item] }
+        assert_method_location(by_message.fetch(GROWN), 1)
+        assert_method_location(by_message.fetch(NEW_METHOD), 12)
+        assert_equal 1, scan("--format", "json")
+        plain = offenses(JSON.parse(@stdout.string)).to_h { |item| [item.fetch("message"), item] }
+        assert_equal(plain, by_message.transform_values { |item| item.except(*DELTA_KEYS) })
+        assert_delta_fields(by_message)
+      end
+
+      def test_json_reports_demeter_growth_in_traversal_steps
+        write_source("sample.rb", CHAIN)
+        save_baseline(DEMETER)
+        write_source("sample.rb", "a.b.c.d.e.f\n")
+        finding = offenses(scan_delta_json(exit_code: 1)).fetch(0)
+        assert_growth(finding, { "from" => 5, "to" => 6 })
+      end
+
+      def test_json_reports_growth_in_public_methods
+        path = "app/operations/checkout.rb"
+        FileUtils.mkdir_p(File.join(@project_dir, "app/operations"))
+        write_source(path, "class Checkout\ndef call; end\ndef refund; end\nend\n")
+        cop = "Metz/OperationsTooManyPublicMethods"
+        write_source(".rubocop.yml", "#{cop}:\n  Include:\n    - #{path}\n")
+        save_baseline(cop)
+        write_source(path, "class Checkout\ndef call; end\ndef refund; end\ndef preview; end\nend\n")
+        assert_count_growth(path, cop, 2, 3)
+      end
+
+      def test_json_reports_growth_in_direct_collaborators
+        path = "app/controllers/orders_controller.rb"
+        FileUtils.mkdir_p(File.join(@project_dir, "app/controllers"))
+        write_source(path, "class OrdersController; def index; Order.all; User.all; end; end\n")
+        cop = "Metz/ControllersTooManyDirectCollaborators"
+        write_source(".rubocop.yml", "#{cop}:\n  Include:\n    - #{path}\n")
+        save_baseline(cop)
+        write_source(path, "class OrdersController; def index; Order.all; User.all; Product.all; end; end\n")
+        assert_count_growth(path, cop, 2, 3)
+      end
+
+      def test_json_reports_growth_in_service_calls
+        write_source("orders.rb", SERVICE_WORKFLOW)
+        save_baseline(SERVICE_SOUP)
+        write_source("orders.rb", SERVICE_WORKFLOW.sub(".call\n", ".call; ShipOrder.call(order)\n"))
+        assert_count_growth("orders.rb", SERVICE_SOUP, 3, 4)
+      end
+
+      def test_json_reports_growth_in_repeated_branches
+        branch = "case order.status\nwhen 'pending' then nil\nwhen 'paid', 'cancelled' then nil\nend\n"
+        cop = "MetzProject/RepeatedBranching"
+        write_source("first.rb", branch)
+        write_source("second.rb", branch)
+        save_baseline(cop, cop)
+        write_source("third.rb", branch)
+        assert_count_growth("first.rb", cop, 2, 3)
+      end
+
+      def test_sarif_adds_delta_properties_without_changing_messages_or_fingerprints
+        changed_methods
+        plain = sarif_results
+        delta = sarif_results(*BASELINE)
+        assert_sarif_identity(plain, delta)
+        assert_delta_fields(delta.transform_values { |result| result.fetch("properties", {}) })
+      end
+
+      def test_sarif_keeps_project_analyzer_metadata_alongside_new_status
+        write_source("sample.rb", ADDED)
+        save_baseline(exit_code: 0)
+        write_source("orders.rb", SERVICE_WORKFLOW)
+        original = sarif_results.values.fetch(0)
+        result = sarif_results(*BASELINE).values.fetch(0)
+        assert_equal SERVICE_SOUP, result.fetch("ruleId")
+        metadata = original.fetch("properties").fetch("project_analyzer")
+        assert_equal metadata, result.dig("properties", "project_analyzer")
+        assert_equal({ "baseline_status" => "new" }, result.fetch("properties").slice(*DELTA_KEYS))
+      end
+
+      private
+
+      def unchanged_method
+        write_source("sample.rb", method_source("growing", 7))
+        save_baseline(METHOD_LENGTH)
+      end
+
+      def changed_methods
+        unchanged_method
+        write_methods
+      end
+
+      def write_methods
+        write_source("sample.rb", method_source("growing", 9) + method_source("brand_new", 6))
+      end
+
+      def render_saved(report, exit_code: 1, format: nil)
+        write_source("saved.json", JSON.generate(report))
+        output = StringIO.new
+        args = [File.join(@project_dir, "saved.json")]
+        args.push("--format", format) if format
+        assert_equal exit_code, Report.run(args, stdout: output, stderr: @stderr), @stderr.string
+        output.string
+      end
+
+      def assert_empty_delta_text(output)
+        assert_equal "No new or grown offenses.", output.lines.last&.chomp
+        refute_includes output, "No offenses found."
+      end
+
+      def assert_method_lines(output, grown_label, new_label)
+        lines = output.lines(chomp: true)
+        assert_includes lines, "  sample.rb:1:1 #{grown_label}#{GROWN}"
+        assert_includes lines, "  sample.rb:12:1 #{new_label}#{NEW_METHOD}"
+      end
+
+      def assert_annotations(flags, grown_label, new_label)
+        assert_equal 1, scan(*flags, "--format", "gh-annotations")
+        assert_annotation(1, "#{grown_label}#{GROWN}")
+        assert_annotation(12, "#{new_label}#{NEW_METHOD}")
+      end
+
+      def assert_annotation(line, message, output = @stdout.string)
+        prefix = "::warning file=sample.rb,line=#{line},col=1,title=#{METHOD_LENGTH}::"
+        assert_match(/^#{Regexp.escape(prefix + message)}/, output)
+      end
+
+      def assert_method_location(item, line)
+        assert_equal METHOD_LENGTH, item.fetch("cop_name")
+        assert_equal [line, 1], item.fetch("location").values_at("start_line", "start_column")
+      end
+
+      def assert_delta_fields(fields)
+        assert_equal({ "baseline_status" => "new" }, fields.fetch(NEW_METHOD).slice(*DELTA_KEYS))
+        assert_growth(fields.fetch(GROWN), GROWTH)
+      end
+
+      def assert_count_growth(path, cop, from, to)
+        report = scan_delta_json(exit_code: 1)
+        file = report.fetch("files").find { |entry| entry.fetch("path").end_with?(path) }
+        finding = file.fetch("offenses").find { |item| item.fetch("cop_name") == cop }
+        refute_nil finding
+        assert_growth(finding, { "from" => from, "to" => to })
+      end
+
+      def assert_growth(fields, expected)
+        assert_equal "grew", fields["baseline_status"]
+        assert_equal expected, fields["baseline_growth"]
+        fields.fetch("baseline_growth").each_value { |value| assert_instance_of Integer, value }
+      end
+
+      def sarif_results(*flags)
+        assert_equal 1, scan(*flags, "--format", "sarif")
+        results = JSON.parse(@stdout.string).dig("runs", 0, "results")
+        results.to_h { |result| [result.dig("message", "text"), result] }
+      end
+
+      def assert_sarif_identity(plain, delta)
+        assert_equal [GROWN, NEW_METHOD].sort, plain.keys.sort
+        assert_equal plain.keys.sort, delta.keys.sort
+        plain.each do |message, result|
+          assert_empty result.fetch("properties", {}).slice(*DELTA_KEYS)
+          assert_equal result.fetch("partialFingerprints"), delta.fetch(message).fetch("partialFingerprints")
+        end
       end
     end
 

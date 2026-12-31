@@ -422,3 +422,10 @@ Release prep for v0.11.0 (minor): bumped both gem versions, Gemfile.lock, the re
 
 ## 2026-12-31T22:18Z log
 v0.11.0 published: tag v0.11.0 at 4f3da62 (PR #162 merge, green main run 53046438111); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.11.0 PASS; owner pushed both gems to rubygems.org (0.11.0 confirmed via rubygems.org API, checksums match the GitHub Packages builds).
+
+## 2026-12-31T23:24Z log
+scan --baseline output now says what changed: text and GitHub annotations lead each finding with [new] or [grew from 7 to 9], JSON adds baseline_growth {from,to} on grown offenses, SARIF carries baseline_status and baseline_growth in result properties (message and fingerprint unchanged, so hosts keep alert identity), and an empty delta ends 'No new or grown offenses.' Owner approved the output and its spec tests 2026-12-31. FAQ now says keyword arguments count toward the parameter limit. Measured job enqueues in the controller collaborator cop: 48 of 1,942 findings (2.5%), so no exemption; I18n alone causes 217 (11%) and the owner approved allowlisting it as its own slice.
+
+## 2026-12-31T23:27Z log
+Dropped Next step: collaborator-i18n-allowlist — Owner decision needed: add I18n to CORE_COLLABORATOR_ALLOWLIST in Metz/ControllersTooManyDirectCollaborators. Measured 2026-12-31 with the cop's own collector on the local calibration checkouts (12 apps with controllers, 11,071 methods, 1,942 over MaxCollaborators): 217 findings (11%, in 8 apps) exist only because I18n counts as a collaborator; it is the most counted constant. Exempting job enqueues (perform_later/perform_async/enqueue receivers) would clear 48 (2.5%, in 8 apps), 20 of which also involve I18n, so enqueues alone are weak evidence for a cop change. Current accounts for 90, 59 of them in one app.
+Reason: Reworded: owner approved on 2026-12-31, re-added below

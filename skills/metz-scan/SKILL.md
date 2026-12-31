@@ -54,7 +54,8 @@ Run the rest once, after your changes are complete, not after every edit.
    Pass `--format text` for a human summary, or inspect one file from JSON:
    `bundle exec metz-scan report "$out/scan.json" --format text | grep '<file>:'`
 
-   `--baseline` reports only `new` and `grew` findings (`baseline_status`), plus
+   `--baseline` reports only `new` and `grew` findings (`baseline_status`; grown
+   ones add `baseline_growth` with `from` and `to`), plus
    newly added or changed `suppressions`. Pre-existing unchanged or shrunk
    findings and unchanged suppressions are hidden, `summary.baseline` records
    `pre_existing_offense_count`, `new_offense_count`, and

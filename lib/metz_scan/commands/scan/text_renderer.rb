@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "baseline_label"
 require_relative "offense_extractor"
 require_relative "compliance_scorecard"
 require_relative "project_analyzer_summary_aggregate_formatter"
@@ -55,7 +56,7 @@ module MetzScan
         end
 
         def emit_offense_lines(list)
-          list.each { |o| stdout.puts "  #{o[:path]}:#{o[:line]}:#{o[:column]} #{o[:message]}" }
+          list.each { |o| stdout.puts "  #{o[:path]}:#{o[:line]}:#{o[:column]} #{BaselineLabel.prefix(o)}" }
         end
 
         def emit_project_analyzer_summary_heading(summary)
