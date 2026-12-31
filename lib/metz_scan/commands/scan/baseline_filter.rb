@@ -77,7 +77,7 @@ module MetzScan
         def keep_offense?(path, offense)
           base = next_baseline_offense(offense_key(path, offense))
           return record_delta_offense?(offense, "new", :new) unless base
-          return record_delta_offense?(offense, "grew", :grown) if grew?(offense, base)
+          return record_growth?(offense, base) if grew?(offense, base)
 
           @counts[:pre_existing] += 1
           false
@@ -89,6 +89,11 @@ module MetzScan
           offense["baseline_status"] = status
           @counts[counter] += 1
           true
+        end
+
+        def record_growth?(offense, base)
+          offense["baseline_growth"] = { "from" => offense_metric(base), "to" => offense_metric(offense) }
+          record_delta_offense?(offense, "grew", :grown)
         end
 
         def grew?(offense, base)

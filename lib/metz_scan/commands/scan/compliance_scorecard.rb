@@ -37,11 +37,13 @@ module MetzScan
         attr_reader :parsed
 
         def offense_summary_lines
-          return ["No offenses found."] if offense_count.zero?
+          return [clean_line] if offense_count.zero?
 
           [offense_total_line, "", "By cop:", *formatted_rows(sorted_cop_counts), "",
            "Most offenses:", *formatted_rows(top_file_counts)]
         end
+
+        def clean_line = summary["baseline"] ? "No new or grown offenses." : "No offenses found."
 
         def compliance_line
           return "Metz compliance: n/a (no files scanned)" if inspected_file_count.zero?

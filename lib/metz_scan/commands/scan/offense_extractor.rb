@@ -23,7 +23,11 @@ module MetzScan
         def base_offense(path, offense, guidance)
           { path: path, cop_name: offense["cop_name"], severity: offense["severity"],
             message: offense["message"], why_it_matters: why_it_matters(offense, guidance),
-            project_analyzer: offense["project_analyzer"] }
+            project_analyzer: offense["project_analyzer"], **baseline_fields(offense) }
+        end
+
+        def baseline_fields(offense)
+          { baseline_status: offense["baseline_status"], baseline_growth: offense["baseline_growth"] }
         end
 
         # Saved scan JSON keeps per-cop defaults in `guidance`; raw RuboCop JSON falls back to the registry.

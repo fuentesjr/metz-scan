@@ -361,6 +361,16 @@ bundle exec metz-scan scan . --format json > tmp/base.json
 bundle exec metz-scan scan . --baseline tmp/base.json
 ```
 
+Text output and GitHub annotations mark each finding `[new]` or, for example,
+`[grew from 7 to 9]`. JSON offenses carry `baseline_status`, and grown ones also
+carry `baseline_growth` with `from` and `to`; SARIF puts both under the result's
+`properties`. When nothing is new or grown, text output ends with
+`No new or grown offenses.`
+
+Record each baseline from a full scan. A report saved from a `--baseline` scan
+leaves out the findings it hid, so using it as the next baseline reports them
+as new.
+
 Use `--format gh-annotations` in GitHub Actions to emit workflow command
 annotations that appear inline on pull requests:
 
