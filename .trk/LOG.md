@@ -416,3 +416,6 @@ View templates get Metz findings only (owner decision 2026-12-21): stock and cus
 
 ## 2026-12-22T05:08Z log
 scan now names template Ruby it could not read, in one stderr note per scan (owner approved the wording 2026-12-21; exit status, score and report are unchanged). Extractors expose unread_offsets, and the note re-reads templates because the RuboCop result cache skips extraction on repeat scans. On 3,980 real ERB and HAML templates it named 32 places in 23 files.
+
+## 2026-12-31T21:35Z log
+Release prep for v0.11.0 (minor): bumped both gem versions, Gemfile.lock, the release-issue dry-run pin and README install examples to 0.11.0, and drafted docs/releases/v0.11.0.md. Minor because #158-#161 change scan results, the compliance score and which cops check templates. Side-by-side v0.10.0 and HEAD runs on small sample apps confirmed the notes: dropped template chains are now reported, an unparseable file is no longer clean, the unread-Ruby note prints, and rubocop -A leaves an ERB view unchanged.
