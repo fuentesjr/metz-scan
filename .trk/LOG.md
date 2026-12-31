@@ -419,3 +419,6 @@ scan now names template Ruby it could not read, in one stderr note per scan (own
 
 ## 2026-12-31T21:35Z log
 Release prep for v0.11.0 (minor): bumped both gem versions, Gemfile.lock, the release-issue dry-run pin and README install examples to 0.11.0, and drafted docs/releases/v0.11.0.md. Minor because #158-#161 change scan results, the compliance score and which cops check templates. Side-by-side v0.10.0 and HEAD runs on small sample apps confirmed the notes: dropped template chains are now reported, an unparseable file is no longer clean, the unread-Ruby note prints, and rubocop -A leaves an ERB view unchanged.
+
+## 2026-12-31T22:18Z log
+v0.11.0 published: tag v0.11.0 at 4f3da62 (PR #162 merge, green main run 53046438111); GitHub Release live; GitHub Packages publish rubocop-metz then metz-scan; bin/check_published_gem 0.11.0 PASS; owner pushed both gems to rubygems.org (0.11.0 confirmed via rubygems.org API, checksums match the GitHub Packages builds).
